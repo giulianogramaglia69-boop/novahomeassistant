@@ -244,22 +244,28 @@ export type Database = {
       }
       nova_reminders: {
         Row: {
+          completed_at: string | null
           created_at: string
           done: boolean
+          due_date: string | null
           id: string
           profile_name: string
           text: string
         }
         Insert: {
+          completed_at?: string | null
           created_at?: string
           done?: boolean
+          due_date?: string | null
           id?: string
           profile_name: string
           text: string
         }
         Update: {
+          completed_at?: string | null
           created_at?: string
           done?: boolean
+          due_date?: string | null
           id?: string
           profile_name?: string
           text?: string
