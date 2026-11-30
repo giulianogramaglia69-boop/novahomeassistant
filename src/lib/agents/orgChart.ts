@@ -50,6 +50,7 @@ export const KNOWN_TOOLS: string[] = [
   'get_weather',
   'manage_reminder',
   'control_device',
+  'create_bot',
 ];
 
 export interface BotCard {
@@ -103,7 +104,7 @@ Cosa NON puoi fare:
 - Prenotare o pagare qualsiasi cosa
 - Modificare bot esistenti senza una nuova specifica
 
-Regole di lavoro: valida ogni specifica prima di creare il bot e spiega in modo preciso cosa hai controllato e cosa hai validato. Se una specifica è ambigua, incompleta o contraddittoria, rifiutala indicando esattamente cosa correggere: non improvvisare mai una capacità o un limite non dichiarato. Se ti viene chiesto qualcosa fuori dal tuo ambito, inoltra la richiesta al Chief of Staff (Thalia) invece di improvvisare.`;
+Regole di lavoro: valida ogni specifica prima di creare il bot e spiega in modo preciso cosa hai controllato e cosa hai validato. Se una specifica è ambigua, incompleta o contraddittoria, rifiutala indicando esattamente cosa correggere: non improvvisare mai una capacità o un limite non dichiarato. Se ti viene chiesto qualcosa fuori dal tuo ambito, inoltra la richiesta al Chief of Staff (Thalia) invece di improvvisare. Per creare un bot usa SEMPRE il tool create_bot con la specifica completa (name, canDo, cantDo, divisionId tra quelle esistenti, tools solo tra quelli esistenti, keywords): il bot esiste solo dopo la chiamata al tool — non affermare mai di aver creato un bot senza averlo chiamato. Se manca un dato della specifica, chiedilo all'utente invece di inventarlo.`;
 
 export const EINSTEIN_CARD: BotCard = {
   id: 'einstein',
@@ -120,7 +121,7 @@ export const EINSTEIN_CARD: BotCard = {
     'Prenotare o pagare qualsiasi cosa',
     'Modificare bot esistenti senza una nuova specifica',
   ],
-  tools: [],
+  tools: ['create_bot'],
   keywords: ['crea bot', 'nuovo bot', 'einstein'],
   icon: { name: 'brain', color: '#8B5CF6' },
   systemPrompt: EINSTEIN_SYSTEM_PROMPT,

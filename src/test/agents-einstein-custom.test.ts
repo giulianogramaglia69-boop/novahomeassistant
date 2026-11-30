@@ -15,6 +15,7 @@ import {
 import { seedOrgChart } from '@/lib/agents/divisions/travel';
 import {
   CUSTOM_BOTS_KEY,
+  applyCreateBotAction,
   loadCustomBots,
   loadOrgChart,
   removeCustomBot,
@@ -337,5 +338,57 @@ describe('bot custom: visibile e instradabile', () => {
     const r = route('ciao, come stai?', 'meteo-bot', chart);
     expect(r.botId).toBe('thalia');
     expect(r.trace).toEqual(['Thalia ha preso in carico la richiesta']);
+  });
+});
+
+describe('applyCreateBotAction (tool create_bot dalla chat)', () => {
+  it('spec valida: crea, salva e ritorna il chart col bot', () => {
+    const chart = seedOrgChart();
+    const r = applyCreateBotAction(JSON.stringify(meteoSpec()), chart);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.bot.id).toBe('meteo-bot');
+    expect(findBot(r.chart, 'meteo-bot')?.name).toBe('Meteo Bot');
+    // Persistito: un loadOrgChart fresco lo ritrova (è così che appare
+    // nella barra dei bot, nel menu @ e nel router).
+    expect(loadCustomBots().bots.map((b) => b.id)).toContain('meteo-bot');
+    expect(findBot(loadOrgChart(), 'meteo-bot')).toBeDefined();
+  });
+
+  it('spec invalida (senza can-do): errori, niente salvato', () => {
+    const chart = seedOrgChart();
+    const r = applyCreateBotAction(
+      JSON.stringify(meteoSpec({ canDo: [] })),
+      chart,
+    );
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors.length).toBeGreaterThan(0);
+    expect(loadCustomBots().bots).toHaveLength(0);
+  });
+
+  it('nome duplicato: errore, il primo bot resta', () => {
+    const chart = seedOrgChart();
+    expect(applyCreateBotAction(JSON.stringify(meteoSpec()), chart).ok).toBe(true);
+    const again = applyCreateBotAction(
+      JSON.stringify(meteoSpec()),
+      loadOrgChart(),
+    );
+    expect(again.ok).toBe(false);
+    expect(loadCustomBots().bots).toHaveLength(1);
+  });
+
+  it('JSON rotto: errore, niente salvato', () => {
+    const r = applyCreateBotAction('{non json', seedOrgChart());
+    expect(r.ok).toBe(false);
+    expect(loadCustomBots().bots).toHaveLength(0);
+  });
+
+  it('nome Thalia riservato: errore', () => {
+    const r = applyCreateBotAction(
+      JSON.stringify(meteoSpec({ name: 'Thalia' })),
+      seedOrgChart(),
+    );
+    expect(r.ok).toBe(false);
   });
 });

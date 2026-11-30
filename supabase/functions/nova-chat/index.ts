@@ -292,6 +292,25 @@ const tools = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "create_bot",
+      description: "Crea DAVVERO un nuovo bot nell'organizzazione Nova e lo registra subito (appare nella barra dei bot, nel menu @ e nel router). Usalo SEMPRE quando ti viene chiesto di creare un bot: non affermare mai di aver creato un bot senza aver chiamato questo tool. La specifica deve essere completa: name (nome breve, mai 'Thalia', riservato al Chief of Staff), canDo (almeno una cosa che può fare), cantDo (almeno un limite), divisionId (una divisione ESISTENTE: 'travel' Viaggi, 'casa' Casa, 'scuola' Scuola, 'famiglia' Famiglia, 'media' Media, 'core' Core — se nessuna va bene, chiedi all'utente invece di inventarne una), tools (solo nomi di tool esistenti: bridge_action, bridge_read, plan, add_reminder, add_event, add_note, remember, add_shopping, navigate, web_search, web_fetch, start_timer, play_radio, play_ambient, run_sequence, open_floating, get_weather, manage_reminder — mai 'create_bot' per un bot creato, mai tool che non esistono), keywords (parole italiane che fanno smistare i messaggi a questo bot). Se la specifica è incompleta o ambigua, chiedi i dati mancanti invece di inventarli.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Nome breve del bot (es. 'Meteo Bot')" },
+          canDo: { type: "array", items: { type: "string" }, description: "Cose che il bot può fare (almeno una)" },
+          cantDo: { type: "array", items: { type: "string" }, description: "Limiti del bot (almeno uno)" },
+          divisionId: { type: "string", enum: ["travel", "casa", "scuola", "famiglia", "media", "core"], description: "Divisione esistente di appartenenza" },
+          tools: { type: "array", items: { type: "string" }, description: "Tool consentiti al bot (solo nomi esistenti)" },
+          keywords: { type: "array", items: { type: "string" }, description: "Parole chiave per lo smistamento" },
+        },
+        required: ["name", "canDo", "cantDo", "divisionId"],
+      },
+    },
+  },
 ];
 
 function findDeviceIdFromContext(context: any, type: string): string | null {
@@ -654,6 +673,7 @@ async function executeToolCall(toolName: string, args: any, stToken: string, con
   if (toolName === "run_sequence") return `TOOL_ACTION:RUN_SEQUENCE:${JSON.stringify(args.steps || [])}`;
   if (toolName === "delay") return `TOOL_ACTION:DELAY:${Math.min(30, Math.max(0, args.seconds || 0))}`;
   if (toolName === "open_floating") return `TOOL_ACTION:OPEN_FLOATING:${JSON.stringify({ target: args.target, mode: args.mode || 'ask', url: args.url, title: args.title })}`;
+  if (toolName === "create_bot") return `TOOL_ACTION:CREATE_BOT:${JSON.stringify(args)}`;
 
   return "Tool non riconosciuto.";
 }

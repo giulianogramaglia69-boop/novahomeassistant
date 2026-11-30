@@ -58,7 +58,7 @@ import { useAnnouncements } from '@/hooks/useNovaItems';
 import { usePresenceSim } from '@/hooks/usePresenceSim';
 import { parseVoiceCommand, describeVoiceCommand, VoiceCommand } from '@/lib/voiceCommands';
 import { parseRememberRequest } from '@/lib/profileMemory';
-import { loadCustomBots, loadOrgChart, removeCustomBot } from '@/lib/agents/customBots';
+import { applyCreateBotAction, loadCustomBots, loadOrgChart, removeCustomBot } from '@/lib/agents/customBots';
 import { parseMention, classify, route } from '@/lib/agents/router';
 import { broadcast, addressableBots, CHIEF_OF_STAFF_CARD } from '@/lib/agents/orchestrator';
 import { findBot, type BotCard, type OrgChart } from '@/lib/agents/orgChart';
@@ -752,9 +752,25 @@ const Index = () => {
             }
           } catch { /* ignore */ }
           break;
+        case 'create_bot': {
+          // Tool di Einstein: la specifica arriva dall'LLM, la validazione
+          // e il salvataggio avvengono qui (l'app è l'unica che può
+          // scrivere in localStorage). Se la specifica è invalida, lo si
+          // dice in chat invece di far credere che il bot esista.
+          const r = applyCreateBotAction(action.payload, orgChart);
+          if (r.ok) {
+            setOrgChart(r.chart);
+          } else {
+            chat.pushAssistant(
+              `Non sono riuscito a creare il bot: ${r.errors.join(' ')}`,
+              botId === 'einstein' ? 'Einstein' : 'Thalia',
+            );
+          }
+          break;
+        }
       }
     }
-  }, [reminders, smart, bridge, timers, radio, ambient, calendar, notes, memory, shopping, devices, tts, chat, handleVoiceCommand, agentPlans]);
+  }, [reminders, smart, bridge, timers, radio, ambient, calendar, notes, memory, shopping, devices, tts, chat, handleVoiceCommand, agentPlans, orgChart]);
 
   /** true se l'input è stato gestito localmente (niente chiamata all'AI). */
   const tryHandleLocalCommand = useCallback(async (input: string): Promise<boolean> => {

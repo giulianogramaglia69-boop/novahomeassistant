@@ -28,7 +28,7 @@ export interface ChatToolAction {
     | 'navigate' | 'web_search' | 'start_timer' | 'play_radio' | 'play_ambient'
     | 'add_event' | 'add_note' | 'remember' | 'add_shopping'
     | 'run_sequence' | 'delay' | 'scene' | 'smart_toggle' | 'speak'
-    | 'open_floating' | 'bridge_action' | 'plan';
+    | 'open_floating' | 'bridge_action' | 'plan' | 'create_bot';
   payload?: string;
 }
 
@@ -77,6 +77,7 @@ export function parseToolActionLine(line: string): ChatToolAction | null {
     case 'SPEAK': return { type: 'speak', payload };
     case 'BRIDGE_ACTION': return { type: 'bridge_action', payload };
     case 'PLAN': return { type: 'plan', payload };
+    case 'CREATE_BOT': return { type: 'create_bot', payload };
     default: return null;
   }
 }

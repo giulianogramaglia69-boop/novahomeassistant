@@ -19,6 +19,7 @@ import {
   type Division,
   type OrgChart,
 } from './orgChart';
+import { createBot, type BotSpec } from './einstein';
 import { seedOrgChart } from './divisions/travel';
 
 /** Chiave localStorage dei bot (e delle divisioni) creati con Einstein. */
@@ -138,6 +139,29 @@ function nextBotsUseDivision(
   divisionId: string,
 ): boolean {
   return bots.some((b) => b.id !== removedBotId && b.divisionId === divisionId);
+}
+
+/**
+ * Esegue un'azione `create_bot` in arrivo dalla chat (tool di Einstein):
+ * parsa la specifica JSON, la valida e, se valida, crea il bot e lo
+ * salva in localStorage. Ritorna il chart aggiornato oppure gli errori
+ * di validazione — il chiamante (Index) aggiorna lo stato e, in caso di
+ * errore, lo dice in chat invece di far credere che il bot esista.
+ */
+export function applyCreateBotAction(
+  payload: string | undefined,
+  chart: OrgChart,
+): { ok: true; bot: BotCard; chart: OrgChart } | { ok: false; errors: string[] } {
+  let spec: unknown;
+  try {
+    spec = JSON.parse(payload || '{}');
+  } catch {
+    return { ok: false, errors: ['La specifica del bot non è un JSON valido.'] };
+  }
+  const result = createBot(spec as BotSpec, chart);
+  if ('errors' in result) return { ok: false, errors: result.errors };
+  saveCustomBot(result.bot);
+  return { ok: true, bot: result.bot, chart: result.chart };
 }
 
 /**

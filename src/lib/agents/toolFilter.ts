@@ -25,6 +25,7 @@ export function actionToolName(action: ChatToolAction): string | null {
     case 'play_ambient': return 'play_ambient';
     case 'run_sequence': return 'run_sequence';
     case 'open_floating': return 'open_floating';
+    case 'create_bot': return 'create_bot';
     case 'refresh_devices': return 'refresh_devices';
     case 'scene':
     case 'smart_toggle':

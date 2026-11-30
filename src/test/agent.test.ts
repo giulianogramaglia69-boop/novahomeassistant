@@ -299,6 +299,14 @@ describe('parseToolActionLine', () => {
     });
   });
 
+  it('CREATE_BOT: payload JSON originale intatto', () => {
+    const json = '{"name":"Meteo Bot","canDo":["Previsioni meteo"],"cantDo":["Prenotare viaggi"],"divisionId":"core","tools":[],"keywords":["meteo"]}';
+    expect(parseToolActionLine(`TOOL_ACTION:CREATE_BOT:${json}`)).toEqual({
+      type: 'create_bot',
+      payload: json,
+    });
+  });
+
   it('kind esistenti: ADD_REMINDER e NAVIGATE', () => {
     expect(parseToolActionLine('TOOL_ACTION:ADD_REMINDER:comprare il latte')).toEqual({
       type: 'add_reminder',

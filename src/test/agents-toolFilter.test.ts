@@ -19,6 +19,7 @@ describe('actionToolName', () => {
     expect(actionToolName(act('remove_reminder'))).toBe('manage_reminder');
     expect(actionToolName(act('web_search'))).toBe('web_search');
     expect(actionToolName(act('open_floating'))).toBe('open_floating');
+    expect(actionToolName(act('create_bot'))).toBe('create_bot');
   });
 
   it('le azioni legacy interne non sono tool (null)', () => {
@@ -60,5 +61,17 @@ describe('filterActionsForBot', () => {
   it('refresh_devices passa sempre (lettura interna innocua)', () => {
     const actions = [act('refresh_devices')];
     expect(filterActionsForBot(actions, hotel)).toEqual(actions);
+  });
+
+  it('Einstein: tiene create_bot, Flight Agent lo scarta', () => {
+    const einstein = findBot(chart, 'einstein')!;
+    expect(einstein.tools).toContain('create_bot');
+    const actions = [act('create_bot'), act('web_search')];
+    expect(filterActionsForBot(actions, einstein).map((a) => a.type)).toEqual([
+      'create_bot',
+    ]);
+    expect(filterActionsForBot(actions, flight).map((a) => a.type)).toEqual([
+      'web_search',
+    ]);
   });
 });
