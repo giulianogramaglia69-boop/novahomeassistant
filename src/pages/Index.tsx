@@ -757,7 +757,13 @@ const Index = () => {
           // e il salvataggio avvengono qui (l'app è l'unica che può
           // scrivere in localStorage). Se la specifica è invalida, lo si
           // dice in chat invece di far credere che il bot esista.
-          const r = applyCreateBotAction(action.payload, orgChart);
+          // NOTA: il chart si rilegge da loadOrgChart() invece di usare
+          // lo state orgChart — lo state è dichiarato più sotto (riga 840)
+          // e metterlo nelle dipendenze di questo useCallback darebbe un
+          // ReferenceError TDZ al primo render (app bianca). Lo state è
+          // sempre in sync con localStorage, quindi la rilettura è
+          // equivalente.
+          const r = applyCreateBotAction(action.payload, loadOrgChart());
           if (r.ok) {
             setOrgChart(r.chart);
           } else {
@@ -770,7 +776,7 @@ const Index = () => {
         }
       }
     }
-  }, [reminders, smart, bridge, timers, radio, ambient, calendar, notes, memory, shopping, devices, tts, chat, handleVoiceCommand, agentPlans, orgChart]);
+  }, [reminders, smart, bridge, timers, radio, ambient, calendar, notes, memory, shopping, devices, tts, chat, handleVoiceCommand, agentPlans]);
 
   /** true se l'input è stato gestito localmente (niente chiamata all'AI). */
   const tryHandleLocalCommand = useCallback(async (input: string): Promise<boolean> => {
