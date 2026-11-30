@@ -1,5 +1,6 @@
 // Client tipizzato per Nova Bridge — il server sul tablet che espone i
-// dispositivi reali di casa (Chromecast, HomePod, stampante, TV Samsung).
+// dispositivi reali di casa (Chromecast, HomePod, stampante, TV Samsung,
+// PS5 in sola lettura).
 // Il ponte è HTTP in LAN, l'app è in HTTPS: vedi BRIDGE_URL_HINTS e la
 // nota mixed-content in bridgeErrorMessage().
 
@@ -9,6 +10,7 @@ export type BridgeDeviceType =
   | 'chromecast'
   | 'printer'
   | 'tv'
+  | 'ps5'
   | 'other';
 
 export interface BridgeDeviceLive {
@@ -298,6 +300,8 @@ export function bridgeTypeLabel(type: BridgeDeviceType): string {
       return 'Stampante';
     case 'tv':
       return 'TV Samsung';
+    case 'ps5':
+      return 'PlayStation 5';
     default:
       return 'Dispositivo';
   }
@@ -315,6 +319,8 @@ export function bridgeTypeIcon(type: BridgeDeviceType): string {
       return '🖨️';
     case 'tv':
       return '📺';
+    case 'ps5':
+      return '🎮';
     default:
       return '🔌';
   }
@@ -340,6 +346,18 @@ export function isBridgeTvOnline(tv: BridgeDevice | null): boolean {
 
 /** Nota in italiano sullo stato live di un dispositivo. */
 export function bridgeLiveNote(device: BridgeDevice): string | null {
+  if (device.type === 'ps5') {
+    // La PS5 non ha Wake-on-LAN: mai suggerire l'accensione via ponte.
+    if (device.pending || !device.ip) {
+      return 'Spenta o in riposo — accendila dal controller o dall’app PlayStation, poi premi Aggiorna.';
+    }
+    if (device.live && device.live.online === false) {
+      if (device.live.error) return device.live.error;
+      if (device.live.note) return device.live.note;
+      return 'Non risponde al momento.';
+    }
+    return 'Solo lettura — il controllo richiede il pairing Riproduzione remota del ponte (non ancora fatto).';
+  }
   if (device.pending || !device.ip) {
     return 'Spenta o fuori rete — premi Accensione per svegliarla (Wake-on-LAN) o accendila e premi Aggiorna.';
   }

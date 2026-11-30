@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   BridgeError,
   bridgeLiveNote,
+  bridgeTypeIcon,
   bridgeTypeLabel,
   fetchBridgeDevices,
   findBridgeTv,
@@ -101,6 +102,41 @@ describe('helper', () => {
     expect(bridgeTypeLabel('chromecast')).toBe('Chromecast');
     expect(bridgeTypeLabel('airplay')).toBe('HomePod · AirPlay');
     expect(bridgeTypeLabel('tv')).toBe('TV Samsung');
+    expect(bridgeTypeLabel('ps5')).toBe('PlayStation 5');
+  });
+
+  it('bridgeTypeIcon: PS5 ha il gamepad, mai icona generica', () => {
+    expect(bridgeTypeIcon('ps5')).toBe('🎮');
+    expect(bridgeTypeIcon('tv')).toBe('📺');
+  });
+
+  it('bridgeLiveNote: PS5 online = solo lettura, mai Wake-on-LAN', () => {
+    const online = bridgeLiveNote({
+      id: 'ps5',
+      name: 'PS5',
+      type: 'ps5',
+      ip: '192.168.1.180',
+      status: 'online',
+      capabilities: ['status'],
+      live: { online: true },
+    });
+    expect(online).toMatch(/Solo lettura/i);
+    expect(online).toMatch(/pairing Riproduzione remota/i);
+    expect(online).not.toMatch(/Wake-on-LAN/i);
+  });
+
+  it('bridgeLiveNote: PS5 spenta non suggerisce mai il WoL', () => {
+    const note = bridgeLiveNote({
+      id: 'ps5',
+      name: 'PS5',
+      type: 'ps5',
+      ip: '192.168.1.180',
+      status: 'unknown',
+      capabilities: ['status'],
+      pending: true,
+    });
+    expect(note).not.toMatch(/Wake-on-LAN/i);
+    expect(note).toMatch(/controller|app PlayStation/i);
   });
 
   it('bridgeLiveNote: TV pending, HomePod solo lettura', () => {
