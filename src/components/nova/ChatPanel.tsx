@@ -61,7 +61,7 @@ const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, o
                 ) : msg.content}
               </div>
               <div className={`text-[0.55rem] text-muted-foreground mt-1 px-1 ${msg.role === 'user' ? 'text-right' : ''}`}>
-                {msg.timestamp}
+                {msg.role === 'assistant' && msg.fromBot ? `${msg.fromBot} · ` : ''}{msg.timestamp}
               </div>
             </div>
           </div>
@@ -102,7 +102,7 @@ const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, o
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
-          placeholder="Scrivi un messaggio..."
+          placeholder="Scrivi a Thalia... (@Nome per un bot, @tutti per tutti)"
           rows={1}
           className="flex-1 hud-card rounded-[16px] px-3.5 py-2.5 text-foreground font-mono text-[0.78rem] resize-none max-h-[120px] leading-relaxed outline-none transition-all focus:shadow-[0_0_24px_-6px_hsl(var(--primary)/0.6)] placeholder:text-muted-foreground"
         />

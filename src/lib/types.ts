@@ -21,6 +21,9 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  /** Bot che ha risposto ('Thalia' per il chief of staff, 'Flight Agent', ...).
+   *  Assente sui messaggi utente. */
+  fromBot?: string;
 }
 
 export type TabId = 'dashboard' | 'chat' | 'home' | 'radio' | 'meteo' | 'reminders' | 'timer' | 'calendar' | 'ambiente' | 'news' | 'web' | 'spotify' | 'messages' | 'shopping' | 'traffic' | 'family' | 'settings';

@@ -29,6 +29,15 @@ function localToday(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
+/** Domani in formato locale YYYY-MM-DD: le date del test devono restare
+ *  relative a oggi, altrimenti il test si rompe il giorno dopo (eventi
+ *  "domani" che diventano ieri e risultano primi in ordine). */
+function localTomorrow(): string {
+  const t = new Date();
+  t.setDate(t.getDate() + 1);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+
 function rem(id: string, text: string, done = false): Reminder {
   return { id, text, done, createdAt: '10:00' };
 }
@@ -88,8 +97,8 @@ describe('buildHomeSummary', () => {
     const s = buildHomeSummary(base({
       upcomingEvents: [
         evt('a', 'Più lontano', '2026-12-05', '09:00'),
-        evt('b', 'Domani mattina', '2026-11-29', '08:00'),
-        evt('c', 'Domani pomeriggio', '2026-11-29', '15:00'),
+        evt('b', 'Domani mattina', localTomorrow(), '08:00'),
+        evt('c', 'Domani pomeriggio', localTomorrow(), '15:00'),
         evt('d', 'Oggi tardi', localToday(), '20:00'),
       ],
     }));

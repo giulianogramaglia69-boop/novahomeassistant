@@ -1,6 +1,6 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { TabId, Profile } from '@/lib/types';
-import { useChat, ChatToolAction } from '@/hooks/useChat';
+import { useChat, ChatToolAction, ChatContext } from '@/hooks/useChat';
 import { useDevices } from '@/hooks/useDevices';
 import { useReminders } from '@/hooks/useReminders';
 import { useNotes } from '@/hooks/useNotes';
@@ -58,9 +58,79 @@ import { useAnnouncements } from '@/hooks/useNovaItems';
 import { usePresenceSim } from '@/hooks/usePresenceSim';
 import { parseVoiceCommand, describeVoiceCommand, VoiceCommand } from '@/lib/voiceCommands';
 import { parseRememberRequest } from '@/lib/profileMemory';
-import { findBridgeTv, isBridgeTvOnline, BridgeError } from '@/lib/bridge';
+import { seedOrgChart } from '@/lib/agents/divisions/travel';
+import { parseMention, classify, route } from '@/lib/agents/router';
+import { broadcast, CHIEF_OF_STAFF_CARD } from '@/lib/agents/orchestrator';
+import { findBot, type BotCard } from '@/lib/agents/orgChart';
+import { filterActionsForBot } from '@/lib/agents/toolFilter';
+import { findBridgeTv, isBridgeTvOnline, BridgeError, type BridgeDevice } from '@/lib/bridge';
+import { parsePlanPayload, type AgentStep } from '@/lib/agent';
+import { useAgentPlans } from '@/hooks/useAgentPlans';
+import {
+  detectOfflineTransitions,
+  shouldAlertDevice,
+  markAlerted,
+  loadAlertStore,
+  saveAlertStore,
+  OFFLINE_ALERT_THROTTLE_MS,
+} from '@/lib/deviceAlerts';
+import { buildMorningSummary } from '@/lib/morningSummary';
 
 const IDLE_MS = 5 * 60 * 1000;
+
+/** Chiave localStorage: data (YYYY-MM-DD) dell'ultimo riepilogo mattutino inviato. */
+const MORNING_SUMMARY_KEY = 'nova-morning-summary';
+
+/** Attesa per i passi 'delay' dei piani (max 30 s, come nelle sequenze). */
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/** Payload di uno step/azione: stringa JSON, oggetto o stringa semplice. */
+function parseStepPayload(payload: unknown): any {
+  if (typeof payload === 'string') {
+    const t = payload.trim();
+    if (t.startsWith('{') || t.startsWith('[')) {
+      try { return JSON.parse(t); } catch { return payload; }
+    }
+    return payload;
+  }
+  return payload ?? null;
+}
+
+/** Nome logico ('tv'/'chromecast') o id/nome reale → id dispositivo del ponte. */
+function resolveBridgeTargetId(device: string, devices: BridgeDevice[]): string | null {
+  if (device === 'tv') return findBridgeTv(devices)?.id ?? null;
+  if (device === 'chromecast') return devices.find((d) => d.type === 'chromecast')?.id ?? null;
+  return devices.find((d) => d.id === device || d.name.toLowerCase() === device.toLowerCase())?.id ?? null;
+}
+
+/** 'on'/'off' da params.want, altrimenti dalla label (Accendere/Spegnere). */
+function powerWantFrom(params: Record<string, unknown>, label: string): 'on' | 'off' {
+  if (params.want === 'on' || params.want === 'off') return params.want;
+  const l = label.toLowerCase();
+  if (l.includes('spegnere') || l.includes('spegni')) return 'off';
+  if (l.includes('accendere') || l.includes('accendi')) return 'on';
+  return 'on';
+}
+
+/** Secondi da un payload timer/delay: {seconds|secondi}, {minutes|minuti},
+ *  numero (secondi) o stringa numerica. Default `fallback` se assente. */
+function payloadSeconds(p: any, fallback = 60): number {
+  if (typeof p === 'number' && Number.isFinite(p) && p > 0) return p;
+  if (typeof p === 'string') {
+    const n = Number(p);
+    if (Number.isFinite(n) && n > 0) return n;
+    return fallback;
+  }
+  if (p && typeof p === 'object') {
+    const s = p.seconds ?? p.secondi;
+    if (typeof s === 'number' && s > 0) return s;
+    const m = p.minutes ?? p.minuti;
+    if (typeof m === 'number' && m > 0) return m * 60;
+  }
+  return fallback;
+}
 
 const Index = () => {
   const [unlocked, setUnlocked] = useState(false);
@@ -116,7 +186,7 @@ const Index = () => {
     events: calendar.events,
     totalKwh: energy.totalKwh,
     speak: (t: string) => tts.speak(t),
-    addNotification: (n) => notif.addNotification({ type: n.type as any, title: n.title, body: n.body }),
+    addNotification: (n) => notif.addNotification({ type: n.type, title: n.title, body: n.body }),
     habitForHour: habits.habitForHour,
   });
   const vision = useVision({
@@ -152,6 +222,228 @@ const Index = () => {
     }
     prevMsgCount.current = chat.messages.length;
   }, [chat.messages, tts]);
+
+  // ── Proattività dispositivi ──────────────────────────────────────
+  // Avvisa una volta per dispositivo (throttle 6h) quando passa
+  // online → offline o sparisce dall'elenco, e quando il ponte torna
+  // raggiungibile dopo un errore. Il primo caricamento è la baseline:
+  // nessun avviso all'avvio.
+  const prevBridgeSnapshot = useRef<Array<{ id: string; label: string; status: string }> | null>(null);
+  const prevBridgeError = useRef(false);
+  useEffect(() => {
+    const snapshot = bridge.devices.map((d) => ({ id: d.id, label: d.name, status: d.status }));
+    const hadError = prevBridgeError.current;
+    if (prevBridgeSnapshot.current === null) {
+      prevBridgeSnapshot.current = snapshot;
+      prevBridgeError.current = !!bridge.error;
+      return;
+    }
+    const now = Date.now();
+    let store = loadAlertStore();
+    let changed = false;
+    for (const t of detectOfflineTransitions(prevBridgeSnapshot.current, snapshot)) {
+      if (shouldAlertDevice(t.id, now, store, OFFLINE_ALERT_THROTTLE_MS)) {
+        store = markAlerted(t.id, now, store);
+        changed = true;
+        // 'device' non è (ancora) nel tipo NovaNotification: come già fa
+        // useProactivity, si passa con cast.
+        void notif.addNotification({ type: 'device', title: 'Dispositivo offline', body: `${t.label} non risponde più.` });
+        chat.pushAssistant(`${t.label} non risponde più — controllo il ponte.`);
+      }
+    }
+    if (bridge.error && !hadError) {
+      // Il ponte è appena diventato irraggiungibile (una sola volta, 6h).
+      if (shouldAlertDevice('bridge', now, store, OFFLINE_ALERT_THROTTLE_MS)) {
+        store = markAlerted('bridge', now, store);
+        changed = true;
+        void notif.addNotification({ type: 'device', title: 'Ponte non raggiungibile', body: 'Il ponte Nova non risponde.' });
+        chat.pushAssistant('Il ponte Nova non risponde — controllo la connessione.');
+      }
+    } else if (!bridge.error && hadError) {
+      if (shouldAlertDevice('bridge', now, store, OFFLINE_ALERT_THROTTLE_MS)) {
+        store = markAlerted('bridge', now, store);
+        changed = true;
+        chat.pushAssistant('Ponte di nuovo raggiungibile.');
+      }
+    }
+    if (changed) saveAlertStore(store);
+    prevBridgeSnapshot.current = snapshot;
+    prevBridgeError.current = !!bridge.error;
+  }, [bridge.devices, bridge.error, chat.pushAssistant, notif.addNotification]);
+
+  // ── Riepilogo mattutino in chat ──────────────────────────────────
+  // Una sola volta al giorno, tra le 7:00 e le 12:00, dopo lo sblocco:
+  // meteo, eventi di oggi, promemoria aperti, dispositivi offline.
+  // Solo messaggio in chat, niente TTS; le routine restano in useProactivity.
+  useEffect(() => {
+    if (!unlocked || !profile) return;
+    const now = new Date();
+    const hour = now.getHours();
+    if (hour < 7 || hour >= 12) return;
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    try {
+      if (localStorage.getItem(MORNING_SUMMARY_KEY) === today) return;
+    } catch { return; }
+    // Aspetta che meteo e ponte abbiano finito il caricamento, così il
+    // riepilogo non parte con dati vuoti (l'effetto si riattiva al cambio).
+    if (weather.loading || bridge.loading) return;
+    try { localStorage.setItem(MORNING_SUMMARY_KEY, today); } catch { /* ignore */ }
+    const eventsToday = calendar.getEventsForDate(today);
+    const openReminders = reminders.reminders.filter((r) => !r.done).map((r) => r.text);
+    const offlineDevices = bridge.devices
+      .filter((d) => d.status === 'offline' || d.live?.online === false)
+      .map((d) => d.name);
+    chat.pushAssistant(buildMorningSummary({
+      profileName: profile.name,
+      weather: weather.weather,
+      eventsToday: eventsToday.map((e) => ({ title: e.title, startTime: e.startTime })),
+      openReminders,
+      offlineDevices,
+      hour,
+    }));
+  }, [unlocked, profile, weather.weather, weather.loading, bridge.devices, bridge.loading, calendar.getEventsForDate, reminders.reminders, chat.pushAssistant]);
+
+  // ── Comandi locali (voce/testo) che agiscono davvero ──────────────
+  // Intercettati PRIMA della chat AI: il controllo TV via SmartThings
+  // dell'edge function è morto (TV non più su SmartThings), quello reale
+  // passa dal ponte Nova Bridge. Solo accensione/spegnimento chiede
+  // conferma in chat (l'azione ponte 'power' è un toggle); gli altri
+  // comandi eseguono subito. "ricorda che..." salva nella memoria del
+  // profilo attivo senza passare dall'AI (deterministico).
+  const runVoiceCommand = useCallback(async (cmd: VoiceCommand) => {
+    if (!bridge.configured) {
+      chat.pushAssistant('Ponte non configurato — inserisci URL e token nelle Impostazioni (profilo Admin).');
+      return;
+    }
+    const targetId = cmd.target === 'tv'
+      ? findBridgeTv(bridge.devices)?.id ?? null
+      : bridge.devices.find(d => d.type === 'chromecast')?.id ?? null;
+    if (!targetId) {
+      chat.pushAssistant(cmd.target === 'tv'
+        ? 'TV non trovata — accendila e premi Scansiona in Casa.'
+        : 'Chromecast non trovato — controlla che sia acceso e premi Scansiona in Casa.');
+      return;
+    }
+    // Accensione/spegnimento: ricontrolla lo stato live al momento
+    // dell'esecuzione (la TV può essere cambiata dal telecomando fisico
+    // mentre si aspettava la conferma).
+    if (cmd.kind === 'power') {
+      const online = isBridgeTvOnline(findBridgeTv(bridge.devices));
+      if (cmd.want === 'on' && online) { chat.pushAssistant('La TV è già accesa.'); return; }
+      if (cmd.want === 'off' && !online) { chat.pushAssistant('La TV è già spenta.'); return; }
+    }
+    let action = cmd.kind;
+    let params: Record<string, unknown> = {};
+    if (cmd.kind === 'volume_up' || cmd.kind === 'volume_down') params = { step: 0.05 };
+    else if (cmd.kind === 'launch_app') params = { app_id: cmd.app };
+    else if (cmd.kind === 'source') params = { source: cmd.source };
+    try {
+      await bridge.sendAction(targetId, action, params);
+      chat.pushAssistant(`${describeVoiceCommand(cmd)} — fatto.`);
+    } catch (e) {
+      chat.pushAssistant(`Non sono riuscito: ${e instanceof BridgeError ? e.message : 'azione non riuscita — riprova.'}`);
+    }
+  }, [bridge, chat]);
+
+  const handleVoiceCommand = useCallback((cmd: VoiceCommand) => {
+    if (cmd.kind === 'power') {
+      const tv = findBridgeTv(bridge.devices);
+      const online = isBridgeTvOnline(tv);
+      if (cmd.want === 'on' && online) { chat.pushAssistant('La TV è già accesa.'); return; }
+      if (cmd.want === 'off' && !online) { chat.pushAssistant('La TV è già spenta.'); return; }
+      pendingVoiceCmd.current = cmd;
+      const desc = describeVoiceCommand(cmd);
+      chat.pushAssistant(`Vuoi davvero ${desc.charAt(0).toLowerCase() + desc.slice(1)}? Rispondi sì per confermare o no per annullare.`);
+      return;
+    }
+    void runVoiceCommand(cmd);
+  }, [bridge.devices, chat, runVoiceCommand]);
+
+  // Esecuzione di un passo di piano agente (useAgentPlans): ritorna solo
+  // { ok, message } — nessun pushAssistant interno; i progressi passano
+  // da onProgress. La conferma power la gestisce l'hook (pendingConfirm).
+  const executeStep = useCallback(async (step: AgentStep): Promise<{ ok: boolean; message?: string }> => {
+    try {
+      const p = parseStepPayload(step.payload);
+      switch (step.kind) {
+        case 'bridge': {
+          const device = typeof p?.device === 'string' ? p.device : typeof p?.deviceId === 'string' ? p.deviceId : 'tv';
+          const action = typeof p?.action === 'string' ? p.action : 'power';
+          const params = (p?.params && typeof p.params === 'object' ? p.params : {}) as Record<string, unknown>;
+          const label = typeof p?.label === 'string' && p.label ? p.label : step.label;
+          const targetId = resolveBridgeTargetId(device, bridge.devices);
+          if (!targetId) return { ok: false, message: `Dispositivo "${device}" non trovato nel ponte.` };
+          if (action === 'power') {
+            const want = powerWantFrom(params, label);
+            const online = isBridgeTvOnline(findBridgeTv(bridge.devices));
+            if (want === 'on' && online) return { ok: true, message: 'TV già accesa' };
+            if (want === 'off' && !online) return { ok: true, message: 'TV già spenta' };
+            await bridge.sendAction(targetId, 'power', {});
+            return { ok: true, message: want === 'on' ? 'TV accesa' : 'TV spenta' };
+          }
+          await bridge.sendAction(targetId, action, params);
+          return { ok: true, message: `Fatto: ${label}.` };
+        }
+        case 'scene': {
+          const sceneId = typeof p === 'string' ? p : String(p?.id ?? p?.scene ?? p?.name ?? p?.title ?? '');
+          const scene = devices.applyScene(sceneId);
+          if (!scene) return { ok: false, message: `Scena "${sceneId}" non trovata.` };
+          return { ok: true, message: `Scena ${scene.label} applicata.` };
+        }
+        case 'timer': {
+          // Il piano può dare secondi, minuti, o un numero (secondi).
+          const seconds = payloadSeconds(p);
+          const label = typeof p?.label === 'string' && p.label ? p.label : 'Timer';
+          const id = timers.add(label, Math.max(1, Math.round(seconds / 60)));
+          timers.start(id);
+          return { ok: true, message: `Timer "${label}" avviato.` };
+        }
+        case 'radio': {
+          if (p?.action === 'stop') { radio.stop(); return { ok: true, message: 'Radio spenta.' }; }
+          const name = String(p?.station ?? p?.name ?? '').toLowerCase();
+          const station = radio.stations.find(s =>
+            s.name.toLowerCase().includes(name) || s.id.toLowerCase().includes(name)
+          ) || radio.stations[0];
+          if (!station) return { ok: false, message: 'Nessuna stazione radio disponibile.' };
+          radio.toggle(station.id);
+          return { ok: true, message: `Radio: ${station.name}.` };
+        }
+        case 'ambient': {
+          if (p?.action === 'stop') { ambient.stop?.(); return { ok: true, message: 'Suoni ambientali spenti.' }; }
+          const name = String(p?.sound ?? p?.name ?? '').toLowerCase();
+          const s = ambient.sounds.find(x => x.name.toLowerCase().includes(name) || x.id.toLowerCase().includes(name));
+          if (!s) return { ok: false, message: `Suono "${p?.sound ?? p?.name ?? ''}" non trovato.` };
+          ambient.toggle(s.id);
+          return { ok: true, message: `Suono ambientale: ${s.name}.` };
+        }
+        case 'navigate': {
+          const tabId = typeof p === 'string' ? p : String(p?.tab ?? p?.page ?? p?.name ?? '');
+          if (!tabId) return { ok: false, message: 'Destinazione non indicata.' };
+          setTab(tabId as TabId);
+          return { ok: true };
+        }
+        case 'speak': {
+          const text = typeof p === 'string' ? p : String(p?.text ?? step.label ?? '');
+          if (text) tts.speak(text);
+          return { ok: true };
+        }
+        case 'delay': {
+          const seconds = Math.min(30, payloadSeconds(p, 1));
+          await sleep(seconds * 1000);
+          return { ok: true };
+        }
+        default:
+          return { ok: false, message: `Passo "${step.kind}" non supportato.` };
+      }
+    } catch (e) {
+      return { ok: false, message: e instanceof BridgeError ? e.message : 'Passo non riuscito — riprova.' };
+    }
+  }, [bridge, devices, timers, radio, ambient, tts]);
+
+  const agentPlans = useAgentPlans({
+    executeStep,
+    onProgress: (m: string) => chat.pushAssistant(m),
+  });
 
   const handleToolActions = useCallback((actions: ChatToolAction[]) => {
     for (const action of actions) {
@@ -263,6 +555,48 @@ const Index = () => {
         case 'delay':
           // Standalone delay — no-op (only meaningful inside sequences)
           break;
+        case 'bridge_action': {
+          // Azione ponte dall'AI: payload JSON
+          // {"device":"tv","action":"power","params":{},"label":"Accendere la TV"}.
+          // Power sulla TV passa dalla conferma in chat esistente
+          // (handleVoiceCommand); tutto il resto esegue subito.
+          try {
+            const p = JSON.parse(action.payload || '{}');
+            const device = typeof p.device === 'string' ? p.device : 'tv';
+            const act = typeof p.action === 'string' ? p.action : '';
+            const params = (p.params && typeof p.params === 'object' ? p.params : {}) as Record<string, unknown>;
+            const label = typeof p.label === 'string' && p.label ? p.label : `${act} ${device}`;
+            const tvId = findBridgeTv(bridge.devices)?.id;
+            const isTv = device === 'tv' || (tvId !== undefined && device === tvId);
+            if (act === 'power' && isTv) {
+              handleVoiceCommand({ kind: 'power', target: 'tv', want: powerWantFrom(params, label) });
+              break;
+            }
+            void (async () => {
+              const targetId = resolveBridgeTargetId(device, bridge.devices);
+              if (!targetId) {
+                chat.pushAssistant(`Dispositivo "${device}" non trovato nel ponte — controlla che sia acceso e premi Scansiona in Casa.`);
+                return;
+              }
+              try {
+                await bridge.sendAction(targetId, act, params);
+                await bridge.refresh({ silent: true });
+                chat.pushAssistant(`Fatto: ${label}.`);
+              } catch (e) {
+                chat.pushAssistant(`Non sono riuscito: ${e instanceof BridgeError ? e.message : 'azione non riuscita — riprova.'}`);
+              }
+            })();
+          } catch {
+            chat.pushAssistant('Non sono riuscito a leggere l’azione per il dispositivo — riprova.');
+          }
+          break;
+        }
+        case 'plan': {
+          const plan = parsePlanPayload(action.payload || '');
+          if (plan) agentPlans.startPlan(plan);
+          else chat.pushAssistant('Non sono riuscito a leggere il piano — riprova.');
+          break;
+        }
         case 'open_floating':
           try {
             const p = JSON.parse(action.payload || '{}');
@@ -273,67 +607,26 @@ const Index = () => {
           break;
       }
     }
-  }, [reminders, smart, bridge, timers, radio, ambient, calendar, notes, memory, shopping, devices, tts]);
-
-  // ── Comandi locali (voce/testo) che agiscono davvero ──────────────
-  // Intercettati PRIMA della chat AI: il controllo TV via SmartThings
-  // dell'edge function è morto (TV non più su SmartThings), quello reale
-  // passa dal ponte Nova Bridge. Solo accensione/spegnimento chiede
-  // conferma in chat (l'azione ponte 'power' è un toggle); gli altri
-  // comandi eseguono subito. "ricorda che..." salva nella memoria del
-  // profilo attivo senza passare dall'AI (deterministico).
-  const runVoiceCommand = useCallback(async (cmd: VoiceCommand) => {
-    if (!bridge.configured) {
-      chat.pushAssistant('Ponte non configurato — inserisci URL e token nelle Impostazioni (profilo Admin).');
-      return;
-    }
-    const targetId = cmd.target === 'tv'
-      ? findBridgeTv(bridge.devices)?.id ?? null
-      : bridge.devices.find(d => d.type === 'chromecast')?.id ?? null;
-    if (!targetId) {
-      chat.pushAssistant(cmd.target === 'tv'
-        ? 'TV non trovata — accendila e premi Scansiona in Casa.'
-        : 'Chromecast non trovato — controlla che sia acceso e premi Scansiona in Casa.');
-      return;
-    }
-    // Accensione/spegnimento: ricontrolla lo stato live al momento
-    // dell'esecuzione (la TV può essere cambiata dal telecomando fisico
-    // mentre si aspettava la conferma).
-    if (cmd.kind === 'power') {
-      const online = isBridgeTvOnline(findBridgeTv(bridge.devices));
-      if (cmd.want === 'on' && online) { chat.pushAssistant('La TV è già accesa.'); return; }
-      if (cmd.want === 'off' && !online) { chat.pushAssistant('La TV è già spenta.'); return; }
-    }
-    let action = cmd.kind;
-    let params: Record<string, unknown> = {};
-    if (cmd.kind === 'volume_up' || cmd.kind === 'volume_down') params = { step: 0.05 };
-    else if (cmd.kind === 'launch_app') params = { app_id: cmd.app };
-    else if (cmd.kind === 'source') params = { source: cmd.source };
-    try {
-      await bridge.sendAction(targetId, action, params);
-      chat.pushAssistant(`${describeVoiceCommand(cmd)} — fatto.`);
-    } catch (e) {
-      chat.pushAssistant(`Non sono riuscito: ${e instanceof BridgeError ? e.message : 'azione non riuscita — riprova.'}`);
-    }
-  }, [bridge, chat]);
-
-  const handleVoiceCommand = useCallback((cmd: VoiceCommand) => {
-    if (cmd.kind === 'power') {
-      const tv = findBridgeTv(bridge.devices);
-      const online = isBridgeTvOnline(tv);
-      if (cmd.want === 'on' && online) { chat.pushAssistant('La TV è già accesa.'); return; }
-      if (cmd.want === 'off' && !online) { chat.pushAssistant('La TV è già spenta.'); return; }
-      pendingVoiceCmd.current = cmd;
-      const desc = describeVoiceCommand(cmd);
-      chat.pushAssistant(`Vuoi davvero ${desc.charAt(0).toLowerCase() + desc.slice(1)}? Rispondi sì per confermare o no per annullare.`);
-      return;
-    }
-    void runVoiceCommand(cmd);
-  }, [bridge.devices, chat, runVoiceCommand]);
+  }, [reminders, smart, bridge, timers, radio, ambient, calendar, notes, memory, shopping, devices, tts, chat, handleVoiceCommand, agentPlans]);
 
   /** true se l'input è stato gestito localmente (niente chiamata all'AI). */
   const tryHandleLocalCommand = useCallback(async (input: string): Promise<boolean> => {
     const trimmed = input.trim();
+    // Conferma in sospeso di un piano agente: PRIMA di quella vocale.
+    // L'hook annuncia da solo l'annullamento: qui non si duplica il messaggio.
+    const pendingPlan = agentPlans.pendingConfirm;
+    if (pendingPlan) {
+      if (/^(sì|si|ok|okay|conferma|va bene|certo|fai pure|procedi|esegui)\b/i.test(trimmed)) {
+        agentPlans.answerConfirm(true);
+        return true;
+      }
+      if (/^(no|annulla|lascia|non farlo|fermo|basta)\b/i.test(trimmed)) {
+        agentPlans.answerConfirm(false);
+        return true;
+      }
+      // Altro testo: si cancella la conferma in sospeso e si continua.
+      agentPlans.answerConfirm(false);
+    }
     const pending = pendingVoiceCmd.current;
     if (pending) {
       if (/^(sì|si|ok|okay|conferma|va bene|certo|fai pure|procedi|esegui)\b/i.test(trimmed)) {
@@ -349,6 +642,13 @@ const Index = () => {
       // Altro testo: si cancella la conferma in sospeso e si continua.
       pendingVoiceCmd.current = null;
     }
+    if (/riprendi (il )?piano/i.test(trimmed)) {
+      const paused = agentPlans.plans.find((pl) => pl.status === 'paused');
+      if (paused) {
+        agentPlans.resumePlan(paused.id);
+        return true;
+      }
+    }
     const rem = parseRememberRequest(trimmed);
     if (rem) {
       await memory.remember(rem.key, rem.value);
@@ -361,37 +661,106 @@ const Index = () => {
       return true;
     }
     return false;
-  }, [chat, memory, runVoiceCommand, handleVoiceCommand]);
+  }, [chat, memory, runVoiceCommand, handleVoiceCommand, agentPlans]);
+
+  /** Org chart dell'organizzazione Nova (Thalia chief of staff + Divisione A Viaggi). */
+  const orgChart = useMemo(() => seedOrgChart(), []);
+
+  /** Contesto passato alla chat (e alla edge function nova-chat). */
+  const buildChatContext = useCallback((): ChatContext => ({
+    weather: weather.weather,
+    reminders: reminders.reminders,
+    notes: notes.notes,
+    timers: timers.timers,
+    smartDevices: smart.devices.map(d => ({ deviceId: d.deviceId, label: d.label, type: d.type, on: d.on })),
+    bridgeDevices: bridge.devices.map(d => ({
+      id: d.id,
+      label: d.name,
+      type: d.type,
+      online: d.status === 'online' && d.live?.online !== false,
+      status: d.status,
+      volume: d.live?.volume_level ?? null,
+      app: d.live?.app ?? null,
+    })),
+    calendarEvents: calendar.getUpcomingEvents(10),
+    ambientPlaying: ambient.playing,
+    profileName: profile?.name || 'Giuliano',
+    notifications: notif.notifications.slice(0, 10),
+    memory: memory.items.map(m => ({ key: m.key, value: m.value })),
+    shopping: shopping.items.slice(0, 30).map(s => ({ item: s.item, qty: s.qty, category: s.category, done: s.done })),
+    unreadMessages: msgs.unreadCount,
+    ambient: {
+      partOfDay: partOfDay(),
+      isWeekend: [0, 6].includes(new Date().getDay()),
+      presence: vision.present,
+      visionEnabled: vision.enabled,
+    },
+    habits: {
+      top: habits.topHabits(8).map(h => ({ key: h.key, total: h.total })),
+      nowHourHabit: habits.habitForHour(new Date().getHours())?.key || null,
+    },
+  }), [weather.weather, reminders.reminders, notes.notes, timers.timers, smart.devices, bridge.devices, calendar, ambient.playing, profile, notif.notifications, memory.items, shopping.items, msgs.unreadCount, habits, vision.present, vision.enabled]);
 
   const sendWithContext = useCallback(async (input: string) => {
     if (await tryHandleLocalCommand(input)) return;
     habits.log(input);
-    const actions = await chat.sendMessage(input, {
-      weather: weather.weather,
-      reminders: reminders.reminders,
-      notes: notes.notes,
-      timers: timers.timers,
-      smartDevices: smart.devices.map(d => ({ deviceId: d.deviceId, label: d.label, type: d.type, on: d.on })),
-      calendarEvents: calendar.getUpcomingEvents(10),
-      ambientPlaying: ambient.playing,
-      profileName: profile?.name || 'Giuliano',
-      notifications: notif.notifications.slice(0, 10),
-      memory: memory.items.map(m => ({ key: m.key, value: m.value })),
-      shopping: shopping.items.slice(0, 30).map(s => ({ item: s.item, qty: s.qty, category: s.category, done: s.done })),
-      unreadMessages: msgs.unreadCount,
-      ambient: {
-        partOfDay: partOfDay(),
-        isWeekend: [0, 6].includes(new Date().getDay()),
-        presence: vision.present,
-        visionEnabled: vision.enabled,
-      },
-      habits: {
-        top: habits.topHabits(8).map(h => ({ key: h.key, total: h.total })),
-        nowHourHabit: habits.habitForHour(new Date().getHours())?.key || null,
-      },
+    const context = buildChatContext();
+    const trimmed = input.trim();
+
+    // Broadcast a tutti i bot: Thalia distribuisce e ogni bot risponde con
+    // la propria firma. Le risposte arrivano già in chat come messaggi
+    // separati (con fromBot), quindi l'aggregate non viene ripubblicato.
+    if (/^(@tutti|a tutti|broadcast)\b/i.test(trimmed)) {
+      const text = trimmed.replace(/^(@tutti|a tutti|broadcast)\b[:\s]*/i, '').trim() || trimmed;
+      chat.pushUserMessage(text);
+      await broadcast(text, orgChart, async (bot) => {
+        const { actions, reply } = await chat.sendMessage(text, context, {
+          systemExtra: bot.id === 'thalia' ? undefined : bot.systemPrompt,
+          fromBot: bot.name,
+          appendUser: false,
+        });
+        handleToolActions(filterActionsForBot(actions, bot));
+        return reply;
+      });
+      return;
+    }
+
+    // Routing. Menzione a un bot specialista + compito di un altro bot:
+    // il bot menzionato INOLTRA a quello giusto e lo dice in chat.
+    // (La classificazione va fatta sul testo senza la menzione, altrimenti
+    // la parola del nome — es. "Hotel" — falserebbe il punteggio.)
+    const mention = parseMention(trimmed);
+    const mentionedBot = mention ? findBot(orgChart, mention) : null;
+    let target: BotCard = CHIEF_OF_STAFF_CARD;
+    let forwardNote: string | null = null;
+    if (mentionedBot) {
+      let textForClassify = trimmed;
+      const atIdx = trimmed.toLowerCase().indexOf(`@${mention.toLowerCase()}`);
+      if (atIdx >= 0) {
+        textForClassify = (trimmed.slice(0, atIdx) + trimmed.slice(atIdx + mention.length + 1)).trim();
+      }
+      const winner = classify(textForClassify, orgChart);
+      if (winner && winner.id !== mentionedBot.id) {
+        target = winner;
+        forwardNote = `${mentionedBot.name} ha inoltrato a ${winner.name}.`;
+      } else {
+        target = mentionedBot;
+      }
+    } else {
+      const r = route(trimmed, null, orgChart);
+      target = r.botId === 'thalia' ? CHIEF_OF_STAFF_CARD : findBot(orgChart, r.botId) ?? CHIEF_OF_STAFF_CARD;
+      if (r.forwardedFrom && r.trace.length > 0) forwardNote = r.trace[0];
+    }
+
+    chat.pushUserMessage(input);
+    if (forwardNote) chat.pushAssistant(forwardNote, 'Thalia');
+    const { actions } = await chat.sendMessage(input, context, {
+      systemExtra: target.id === 'thalia' ? undefined : target.systemPrompt,
+      fromBot: target.name,
+      appendUser: false,
     });
-    handleToolActions(actions);
-  }, [chat, weather.weather, reminders.reminders, notes.notes, timers.timers, smart.devices, calendar, ambient.playing, profile, handleToolActions, notif.notifications, memory.items, shopping.items, msgs.unreadCount, habits, vision.present, vision.enabled, tryHandleLocalCommand]);
+    handleToolActions(filterActionsForBot(actions, target));
+  }, [chat, buildChatContext, handleToolActions, habits, orgChart, tryHandleLocalCommand]);
 
   const [mirror, setMirror] = useState(false);
   const [desktop, setDesktop] = useState(false);

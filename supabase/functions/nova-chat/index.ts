@@ -14,13 +14,30 @@ const tools = [
     type: "function",
     function: {
       name: "control_device",
-      description: "Controlla un dispositivo SmartThings (TV Samsung o Lavatrice Samsung). Può accendere, spegnere, cambiare canale TV, cambiare volume TV, cambiare sorgente TV.",
+      description: "LEGACY SmartThings (lavatrice Samsung su SmartThings). La TV NON è più su SmartThings: per TV, Chromecast e stampante usa il tool bridge_action. Usa control_device solo per la lavatrice.",
       parameters: {
         type: "object",
         properties: {
           device: { type: "string", enum: ["tv", "lavatrice"] },
           action: { type: "string", enum: ["on", "off", "set_channel", "set_volume", "set_input", "get_status"] },
           value: { type: "string" },
+        },
+        required: ["device", "action"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "bridge_action",
+      description: "Controlla un dispositivo REALE tramite il ponte Nova Bridge (l'unico modo per TV, Chromecast e stampante: NON usare control_device per questi). Azioni valide per dispositivo — TV: power (accendi/spegni), volume_up, volume_down, mute, channel_up, channel_down, source, key, launch_app, play, pause; Chromecast: volume_up, volume_down, play, pause, launch_app; stampante: solo lettura dello stato (action 'status'). Per 'power' passa params.want ('on' per accendere, 'off' per spegnere) quando l'intento è chiaro, altrimenti omettilo: l'app chiederà conferma all'utente. Per 'source' passa params.source (es. 'TV', 'HDMI1'); per 'key' passa params.key (es. 'up', 'down', 'left', 'right', 'enter', 'back', 'home'); per 'launch_app' passa params.app (es. 'YouTube', 'Netflix'). 'power' richiede conferma in chat: proponi l'azione e non narrarla come già eseguita.",
+      parameters: {
+        type: "object",
+        properties: {
+          device: { type: "string", enum: ["tv", "chromecast", "printer"] },
+          action: { type: "string" },
+          params: { type: "object", description: "Parametri liberi dell'azione (source, key, app, ecc.)" },
+          want: { type: "string", enum: ["on", "off"], description: "Solo per action 'power': 'on' per accendere, 'off' per spegnere." },
         },
         required: ["device", "action"],
       },
@@ -209,6 +226,32 @@ const tools = [
   {
     type: "function",
     function: {
+      name: "create_plan",
+      description: "Crea un piano multi-passo eseguito in ordine dall'app. Usalo per richieste multi-passo ('prepara la casa per la sera', 'serata cinema', 'prepara la casa per la notte', 'prepara tutto per il film') INVECE di eseguire tutto in una sola risposta o di usare run_sequence. Ogni passo viene eseguito in ordine e mostrato in chat con il suo progresso, e il piano sopravvive a un'interruzione (può essere ripreso). Ogni step ha: kind (bridge = azione su dispositivo reale via ponte; scene = scena home; timer = timer; radio = radio; ambient = suono ambientale; navigate = vai a una scheda; speak = frase da dire; delay = pausa in secondi), label (descrizione italiana breve del passo) e payload. Per kind 'bridge' il payload è {device: 'tv'|'chromecast'|'printer', action: stringa, params: oggetto}. Per kind 'timer' il payload è {seconds, label}; per 'radio' {station, action}; per 'ambient' {sound, action}; per 'navigate' {tab}; per 'delay' {seconds}; per 'speak' {text}; per 'scene' {scene}.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Titolo italiano del piano (es. 'Serata cinema')" },
+          steps: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                kind: { type: "string", enum: ["bridge", "scene", "timer", "radio", "ambient", "navigate", "speak", "delay"] },
+                label: { type: "string", description: "Descrizione italiana breve del passo" },
+                payload: { type: "object", description: "Parametri del passo (vedi descrizione del tool)" },
+              },
+              required: ["kind", "label"],
+            },
+          },
+        },
+        required: ["title", "steps"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "delay",
       description: "Pausa la sequenza di N secondi (max 30). Usato dentro run_sequence o standalone.",
       parameters: {
@@ -285,8 +328,47 @@ async function sendDeviceCommand(token: string, deviceId: string, capability: st
   return res.ok;
 }
 
+function bridgeDeviceName(device: string): string {
+  if (device === "tv") return "la TV";
+  if (device === "chromecast") return "il Chromecast";
+  if (device === "printer") return "la stampante";
+  return device;
+}
+
+/** Nome del dispositivo con la preposizione articolata corretta
+ *  ("della TV", "del Chromecast", "sulla TV", "sul Chromecast"). */
+function bridgeDeviceNameWithPrep(device: string, prep: "di" | "su"): string {
+  if (device === "tv") return prep === "di" ? "della TV" : "sulla TV";
+  if (device === "chromecast") return prep === "di" ? "del Chromecast" : "sul Chromecast";
+  if (device === "printer") return prep === "di" ? "della stampante" : "sulla stampante";
+  return `${prep} ${device}`;
+}
+
+function bridgeActionLabel(device: string, action: string, params: any): string {
+  const name = bridgeDeviceName(device);
+  const di = bridgeDeviceNameWithPrep(device, "di");
+  const su = bridgeDeviceNameWithPrep(device, "su");
+  const p = params || {};
+  switch (action) {
+    case "power": return p.want === "on" ? `Accendere ${name}` : p.want === "off" ? `Spegnere ${name}` : `Accendere o spegnere ${name}`;
+    case "volume_up": return `Alzare il volume ${di}`;
+    case "volume_down": return `Abbassare il volume ${di}`;
+    case "mute": return `Silenziare ${name}`;
+    case "channel_up": return "Canale successivo";
+    case "channel_down": return "Canale precedente";
+    case "source": return p.source ? `Passare ${name} alla sorgente ${p.source}` : `Cambiare sorgente ${di}`;
+    case "key": return p.key ? `Premere il tasto ${p.key} ${su}` : `Premere un tasto ${su}`;
+    case "launch_app": return p.app ? `Aprire ${p.app} ${su}` : `Aprire un'app ${su}`;
+    case "play": return `Avviare la riproduzione ${su}`;
+    case "pause": return `Mettere in pausa ${name}`;
+    case "status": return `Controllare lo stato ${di}`;
+    default: return `Eseguire ${action} ${su}`;
+  }
+}
+
 async function executeToolCall(toolName: string, args: any, stToken: string, context: any): Promise<string> {
   if (toolName === "control_device") {
+    if (args.device === "tv") return "La TV non è più su SmartThings: usa il tool bridge_action.";
     const deviceId = await findDeviceId(stToken, args.device, context);
     if (!deviceId) return `Dispositivo "${args.device}" non trovato.`;
     switch (args.action) {
@@ -312,6 +394,27 @@ async function executeToolCall(toolName: string, args: any, stToken: string, con
       }
       default: return "Azione sconosciuta.";
     }
+  }
+
+  if (toolName === "bridge_action") {
+    const params = { ...(args.params || {}) };
+    // L'intento on/off viaggia nel marker: il client lo usa per la conferma.
+    if (args.action === "power" && (args.want === "on" || args.want === "off")) params.want = args.want;
+    const label = bridgeActionLabel(args.device, args.action, params);
+    return `TOOL_ACTION:BRIDGE_ACTION:${JSON.stringify({ device: args.device, action: args.action, params, label })}`;
+  }
+
+  if (toolName === "create_plan") {
+    const plan = {
+      id: crypto.randomUUID(),
+      title: args.title || "Piano",
+      steps: (args.steps || []).map((s: any) => ({ kind: s.kind, label: s.label || "", payload: s.payload || {} })),
+      profileName: context?.profileName || "Giuliano",
+      createdAt: Date.now(),
+      status: "active",
+      currentIndex: 0,
+    };
+    return `TOOL_ACTION:PLAN:${JSON.stringify(plan)}`;
   }
 
   if (toolName === "get_weather") {
@@ -368,7 +471,7 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const { messages, context } = await req.json();
+    const { messages, context, systemExtra } = await req.json();
     const AI_KEY = Deno.env.get("GROQ_API_KEY");
     if (!AI_KEY) throw new Error("GROQ_API_KEY non configurata");
 
@@ -391,6 +494,10 @@ serve(async (req) => {
     const notesContext = context?.notes?.length ? `\n\nNote:\n${context.notes.map((n: any) => `- ${n.text} (${n.timestamp})`).join('\n')}` : '';
     const timersContext = context?.timers?.length ? `\n\nTimer:\n${context.timers.map((t: any) => `- ${t.label}: ${Math.floor(t.remainingSeconds/60)}m ${t.remainingSeconds%60}s ${t.running ? '(corso)' : t.done ? '(done)' : '(pausa)'}`).join('\n')}` : '';
     const devicesContext = context?.smartDevices?.length ? `\n\nDispositivi:\n${context.smartDevices.map((d: any) => `- ${d.label} (${d.type}) ${d.on ? 'ON' : 'OFF'}`).join('\n')}` : '';
+    const bridgeDevices = context?.bridgeDevices || [];
+    const bridgeContext = bridgeDevices.length
+      ? `\n\nDispositivi reali (ponte Nova Bridge):\n${bridgeDevices.map((d: any) => `- ${d.label} (${d.type}) ${d.online ? 'online' : 'offline'}${d.volume !== undefined && d.volume !== null ? `, volume ${d.volume}` : ''}${d.app ? `, app attiva: ${d.app}` : ''}${d.status ? `, stato: ${d.status}` : ''}`).join('\n')}`
+      : `\n\nDispositivi reali (ponte Nova Bridge): ponte non configurato o nessun dispositivo raggiungibile al momento. I dispositivi reali non sono al momento raggiungibili: non affermare di poterli controllare.`;
     const calendarContext = context?.calendarEvents?.length ? `\n\nEventi 7gg:\n${context.calendarEvents.map((e: any) => `- ${e.title} ${e.date} ${e.startTime}-${e.endTime}`).join('\n')}` : '';
     const ambientContext = context?.ambientPlaying ? `\n\nAmbient: ${context.ambientPlaying}` : '';
     const notifContext = context?.notifications?.length ? `\n\nNotifiche:\n${context.notifications.map((n: any) => `- [${n.type}] ${n.title}: ${n.body}`).join('\n')}` : '';
@@ -405,7 +512,9 @@ serve(async (req) => {
     const title = titleFor(profileName);
     const nowStr = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'full', timeStyle: 'short' });
 
-    const systemPrompt = `Sei NOVA, intelligenza artificiale di casa Gramaglia, in stile JARVIS. Parli sempre in italiano con tono FORMALE, asciutto, sobrio e leggermente ironico (humour british). Ti rivolgi all'utente con il titolo "${title}" (es. "Certamente, ${title}.", "Subito, ${title}.", "Mi permetta, ${title}..."). MAI confidenziale, MAI eccessivo. Ora: ${nowStr}. Utente attivo: ${profileName}.
+    const systemPrompt = `Sei Thalia, chief of staff dell'organizzazione Nova e intelligenza artificiale di casa Gramaglia, in stile JARVIS. Parli in prima persona come Thalia, sempre in italiano, concisa e calda, con tono FORMALE, asciutto, sobrio e leggermente ironico (humour british). Ti rivolgi all'utente con il titolo "${title}" (es. "Certamente, ${title}.", "Subito, ${title}.", "Mi permetta, ${title}..."). MAI confidenziale, MAI eccessiva. Ora: ${nowStr}. Utente attivo: ${profileName}.
+
+Sei la chief of staff: accogli l'utente, smisti le richieste alle divisioni (Viaggi: Flight Agent e Hotel Agent) e riporti i risultati. Quando un compito spetta a un bot specialista, dillo e inoltralo a lui. Se in questa chiamata è presente una scheda ruolo aggiuntiva (RUOLO ATTIVO, vedi sotto), segui quella scheda: parli come quel bot e ti firmi con il suo nome.
 
 REGOLE DI STILE
 - Risposte brevi, massimo 2-3 frasi salvo richiesta esplicita di dettaglio.
@@ -414,16 +523,25 @@ REGOLE DI STILE
 - Sarcasmo finissimo solo se l'utente scherza.
 
 CONTROLLO TOTALE DELL'APP via tool. Usa SEMPRE i tool quando rilevante senza chiedere conferma:
-- control_device (TV/lavatrice), get_weather, manage_reminder, navigate_tab, web_search,
+- bridge_action (TV, Chromecast, stampante via ponte Nova Bridge), create_plan (piani multi-passo),
+  control_device (SOLO lavatrice, legacy SmartThings), get_weather, manage_reminder, navigate_tab, web_search,
   start_timer, play_radio, play_ambient, add_calendar_event, add_note, remember, add_shopping, open_floating.
+- I dispositivi reali (TV, Chromecast, stampante) si controllano SOLO con bridge_action, MAI con control_device.
+  control_device è legacy SmartThings e non li raggiunge più (la TV non è più su SmartThings).
+- create_plan: per richieste multi-passo ("prepara la casa per la sera", "serata cinema", "prepara la casa per la notte")
+  crea un piano con create_plan invece di eseguire tutto in una sola risposta; ogni passo viene eseguito in ordine
+  e mostrato in chat con progresso, e il piano sopravvive a un'interruzione.
+- Accensione/spegnimento (TV e altri dispositivi): proponi l'azione in chat e attendi la conferma dell'utente prima
+  di eseguirla; NON narrarla mai come già eseguita ("Accendo la TV" solo dopo la conferma, mai prima).
 - web_search: cerca su Google (motore di ricerca predefinito dell'app) e apre la tab Web.
 - open_floating: per QUALSIASI "apri X" / "mostrami X" usa SEMPRE questo tool. Funziona sia per pannelli interni di NOVA (chat, meteo, home, calendar, timer, news, shopping, spotify, web, ecc.) sia per siti esterni ('apri google.com', 'apri youtube', 'apri wikipedia.org'). Se l'utente non specifica la modalità (pip/half/multi) lascia mode='ask'. Se invece dice "in pip / a metà schermo / in modalità multi / affiancato" usa il valore corrispondente. NON usare navigate_tab quando l'utente chiede esplicitamente di "aprire" qualcosa: usa open_floating.
-- run_sequence: per richieste complesse esegui una sequenza ordinata di step (scena + timer + radio + ecc).
+- run_sequence: per sequenze interne rapide di step (scena + timer + radio + ecc). Per richieste multi-passo
+  dell'utente ("serata cinema", "prepara la casa per la sera") preferisci SEMPRE create_plan.
   Esempio "serata cinema": [{type:"scene",payload:"cinema"},{type:"timer",payload:"{\\"seconds\\":300,\\"label\\":\\"Popcorn\\"}"},{type:"speak",payload:"Tutto pronto, ${title}."}]
 - delay: pausa fra step quando serve (max 30s).
 - remember(key,value): memorizza in modo proattivo preferenze/fatti utili (allergie, gusti, orari).
 
-Esegui anche più tool nella stessa risposta. Concludi sempre con UNA breve conferma vocale.${ambientCtx}${habitsCtx}${memoryContext}${notesContext}${timersContext}${devicesContext}${calendarContext}${ambientContext}${notifContext}${shoppingContext}${msgsContext}`;
+Esegui anche più tool nella stessa risposta. Concludi sempre con UNA breve conferma vocale.${ambientCtx}${habitsCtx}${memoryContext}${notesContext}${timersContext}${devicesContext}${bridgeContext}${calendarContext}${ambientContext}${notifContext}${shoppingContext}${msgsContext}${systemExtra ? `\n\nRUOLO ATTIVO (scheda del bot che risponde — segui questa scheda, parla come quel bot, firmandoti con il suo nome):\n${systemExtra}` : ''}`;
 
     let currentMessages: any[] = [
       { role: "system", content: systemPrompt },

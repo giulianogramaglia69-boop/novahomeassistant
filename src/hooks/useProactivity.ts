@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { WeatherData } from '@/lib/types';
 import { CalendarEvent } from '@/hooks/useCalendar';
+import type { NovaNotification } from '@/hooks/useNotifications';
 
 export interface Routine {
   id: string;
@@ -30,7 +31,7 @@ interface ProactivityCtx {
   events: CalendarEvent[];
   totalKwh: number;
   speak: (text: string) => void;
-  addNotification: (n: { type: string; title: string; body: string }) => void;
+  addNotification: (n: { type: NovaNotification['type']; title: string; body: string }) => void;
   /** Returns the consolidated habit for the current hour, if any. */
   habitForHour?: (hour: number) => { key: string; perHour: number[]; total: number } | null;
 }

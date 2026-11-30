@@ -7,7 +7,7 @@ import { playChime } from '@/lib/chime';
 
 export interface NovaNotification {
   id: string;
-  type: 'calendar' | 'timer' | 'weather';
+  type: 'calendar' | 'timer' | 'weather' | 'device' | 'routine';
   title: string;
   body: string;
   timestamp: string;
