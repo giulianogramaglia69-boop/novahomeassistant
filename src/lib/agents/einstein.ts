@@ -97,6 +97,11 @@ export function validateSpec(spec: BotSpec, chart: OrgChart): string[] {
   const name = spec.name?.trim() ?? '';
   if (!name) {
     errors.push('Il nome del bot non può essere vuoto.');
+  } else if (slugify(name) === 'thalia') {
+    // 'Thalia' non è una card ma il Chief of Staff in persona: il router
+    // la tratta in modo speciale (menzione diretta, fallback), quindi
+    // nessun bot può chiamarsi così.
+    errors.push('Il nome "Thalia" è riservato al Chief of Staff.');
   } else {
     const slug = slugify(name);
     const duplicate = chart.bots.find(

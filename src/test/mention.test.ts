@@ -19,6 +19,9 @@ import {
   HOTEL_AGENT,
   seedOrgChart,
 } from '../lib/agents/divisions/travel';
+import { CHIEF_SCUOLA } from '../lib/agents/divisions/scuola';
+import { CHIEF_FAMIGLIA } from '../lib/agents/divisions/famiglia';
+import { CHIEF_MEDIA } from '../lib/agents/divisions/media';
 import { EINSTEIN_CARD, type BotCard } from '../lib/agents/orgChart';
 
 /** Bot indirizzabili reali: [Thalia, Einstein, Chief Viaggi, Flight, Hotel]. */
@@ -149,8 +152,14 @@ describe('filterMentionBots', () => {
     expect(filterMentionBots(BOTS, 'hotel-agent')).toEqual([HOTEL_AGENT]);
   });
 
-  it('"chief" trova Thalia (Chief of Staff) e Chief Viaggi', () => {
-    expect(filterMentionBots(BOTS, 'chief')).toEqual([CHIEF_OF_STAFF_CARD, CHIEF_TRAVEL]);
+  it('"chief" trova Thalia (Chief of Staff) e i 4 Chief di divisione', () => {
+    expect(filterMentionBots(BOTS, 'chief')).toEqual([
+      CHIEF_OF_STAFF_CARD,
+      CHIEF_TRAVEL,
+      CHIEF_SCUOLA,
+      CHIEF_FAMIGLIA,
+      CHIEF_MEDIA,
+    ]);
   });
 
   it('"staff" trova solo Thalia', () => {
@@ -184,8 +193,10 @@ describe('matchesAllRow / conteggi righe', () => {
   it('allRowOffset e mentionMenuRowCount coerenti col menu', () => {
     expect(allRowOffset('')).toBe(1);
     expect(allRowOffset('fl')).toBe(0);
-    // query '': 5 bot + voce Tutti = 6 righe; 'fl': solo Flight Agent.
-    expect(mentionMenuRowCount(BOTS, '')).toBe(6);
+    // query '': tutti i bot indirizzabili (BOTS.length) + voce Tutti;
+    // 'fl': solo Flight Agent. Il conteggio deriva da BOTS così resta
+    // valido quando Einstein crea nuove divisioni.
+    expect(mentionMenuRowCount(BOTS, '')).toBe(BOTS.length + 1);
     expect(mentionMenuRowCount(BOTS, 'fl')).toBe(1);
   });
 });

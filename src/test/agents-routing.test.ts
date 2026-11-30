@@ -12,6 +12,9 @@
 // - "trovami un hotel a Roma" -> chief-travel (chief 4 contro hotel 2:
 //   "Roma" è keyword anche di Flight Agent e del chief; il chief aggrega).
 // - Testo senza match -> null (ambiguo) e route() cade su Thalia.
+// - "Ciao Thalia, sei online?" -> null (i nomi dei bot non contano nel
+//   punteggio canDo: un saluto a Thalia non deve finire a un bot che la
+//   cita nella scheda — bug live 30 nov 2026: risposta firmata Flight Agent).
 
 import { describe, it, expect } from 'vitest';
 import {
@@ -21,7 +24,12 @@ import {
   TRAVEL_DIVISION,
   seedOrgChart,
 } from '../lib/agents/divisions/travel';
-import { createOrgChart, findBot } from '../lib/agents/orgChart';
+import {
+  addBotToChart,
+  createOrgChart,
+  findBot,
+  type OrgChart,
+} from '../lib/agents/orgChart';
 import {
   aggregate,
   broadcast,
@@ -90,6 +98,31 @@ describe('classify', () => {
   });
   it('testo senza match -> null', () => {
     expect(classify('ciao, come stai?', chart)).toBeNull();
+  });
+  it('saluto a Thalia -> null, route cade su Thalia (bug live 30 nov 2026)', () => {
+    // Chart minima come la versione pubblicata (5237aa5): solo chief-travel
+    // e flight-agent citano "Thalia" nelle canDo. Senza l'esclusione dei
+    // nomi dal punteggio canDo, chief 1 / flight 1 -> pareggio -> lo
+    // spareggio chief-vs-bot sceglieva flight-agent e la risposta veniva
+    // firmata Flight Agent.
+    const base = createOrgChart();
+    const withTravel: OrgChart = {
+      ...base,
+      divisions: [...base.divisions, { ...TRAVEL_DIVISION, botIds: [] }],
+    };
+    const minimal = [CHIEF_TRAVEL, FLIGHT_AGENT].reduce(
+      (c, bot) => addBotToChart(c, bot),
+      withTravel,
+    );
+    expect(classify('Ciao Thalia, sei online?', minimal)).toBeNull();
+    expect(route('Ciao Thalia, sei online?', null, minimal).botId).toBe(
+      'thalia',
+    );
+  });
+  it('saluto a Thalia con topic vero -> il topic vince comunque', () => {
+    expect(classify('Thalia, cercami un volo per Roma', chart)?.id).toBe(
+      'flight-agent',
+    );
   });
   it('volo e hotel insieme -> chief-travel (coordinatore)', () => {
     expect(classify('volo e hotel', chart)?.id).toBe('chief-travel');
@@ -200,6 +233,13 @@ describe('broadcast', () => {
       'chief-travel',
       'flight-agent',
       'hotel-agent',
+      'casa-agent',
+      'chief-scuola',
+      'scuola-agent',
+      'chief-famiglia',
+      'famiglia-agent',
+      'chief-media',
+      'musica-agent',
     ]);
   });
   it('un bot che fallisce non blocca gli altri; ordine rispettato', async () => {
@@ -213,6 +253,13 @@ describe('broadcast', () => {
       'chief-travel',
       'flight-agent',
       'hotel-agent',
+      'casa-agent',
+      'chief-scuola',
+      'scuola-agent',
+      'chief-famiglia',
+      'famiglia-agent',
+      'chief-media',
+      'musica-agent',
     ]);
     expect(handles[0].reply).toBe('Risposta di Einstein');
     expect(handles[1].reply).toBe('Risposta di Chief Viaggi');

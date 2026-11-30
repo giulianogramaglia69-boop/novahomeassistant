@@ -56,6 +56,7 @@ function makePlan(overrides: Partial<AgentPlan> = {}): AgentPlan {
     status: 'active',
     currentIndex: 0,
     profileName: 'Giuliano',
+    botId: 'thalia',
     ...overrides,
   };
 }

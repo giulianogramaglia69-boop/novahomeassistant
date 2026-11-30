@@ -12,7 +12,11 @@ import {
   Brain,
   Compass,
   Crown,
+  GraduationCap,
+  House,
+  Music,
   Plane,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -22,7 +26,11 @@ export const BOT_ICONS = {
   compass: Compass,
   plane: Plane,
   hotel: BedDouble,
+  house: House,
   bot: Bot,
+  'graduation-cap': GraduationCap,
+  users: Users,
+  music: Music,
 } as const satisfies Record<string, LucideIcon>;
 
 export type BotIconName = keyof typeof BOT_ICONS;

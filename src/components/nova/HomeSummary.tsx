@@ -1,11 +1,17 @@
 // Card riassuntive in cima alla pagina Casa + banner "Oggi".
 // Riepiloga promemoria, spesa, prossimo evento, ponte e bacheca famiglia.
-// NOTA: Reminder non ha una data di scadenza (solo id/text/done/createdAt):
-// "in scadenza/arretrati" qui significa promemoria APERTI (non completati).
+// I promemoria con scadenza (Reminder.dueDate, migration 20261130180000;
+// prima di allora solo fallback localStorage) entrano nel banner "Oggi"
+// come "scaduto" / "scade oggi"; senza scadenza valgono solo come aperti.
+//
+// NOTA PUSH — le notifiche push web vere NON sono implementate: servono
+// chiavi VAPID (server) che non abbiamo. L'avviso in-app per le scadenze è
+// questo banner: nessun service worker finto, nessuna push finta.
 import { useNovaItems, NovaItem } from '@/hooks/useNovaItems';
 import { CalendarEvent } from '@/hooks/useCalendar';
 import { BridgeDevice, findBridgeTv, isBridgeTvOnline } from '@/lib/bridge';
 import { Reminder, TabId } from '@/lib/types';
+import { getDueStatus } from '@/lib/reminders';
 import { ShoppingItem } from '@/hooks/useShoppingList';
 
 export interface HomeSummaryInput {
@@ -32,6 +38,10 @@ export interface HomeSummaryData {
   openReminders: number;
   /** Testi dei primi 3 promemoria aperti. */
   openReminderTexts: string[];
+  /** Testi dei promemoria aperti con scadenza già passata. */
+  overdueReminderTexts: string[];
+  /** Testi dei promemoria aperti che scadono oggi. */
+  dueTodayReminderTexts: string[];
   openShoppingCount: number;
   /** L'evento più vicino per data + ora d'inizio, o null se nessuno. */
   nextEvent: CalendarEvent | null;
@@ -64,6 +74,9 @@ function compareEvents(a: CalendarEvent, b: CalendarEvent): number {
 export function buildHomeSummary(input: HomeSummaryInput): HomeSummaryData {
   const open = input.reminders.filter(r => !r.done);
   const openReminderTexts = open.slice(0, 3).map(r => r.text);
+  // Scadenze vere (solo promemoria aperti): i completati non contano.
+  const overdue = open.filter(r => getDueStatus(r.dueDate) === 'overdue');
+  const dueToday = open.filter(r => getDueStatus(r.dueDate) === 'dueToday');
   const openShoppingCount = input.shoppingItems.filter(i => !i.done).length;
 
   const sortedEvents = [...input.upcomingEvents].sort(compareEvents);
@@ -94,6 +107,10 @@ export function buildHomeSummary(input: HomeSummaryInput): HomeSummaryData {
     }));
 
   const bannerIssues: string[] = [];
+  if (overdue.length === 1) bannerIssues.push(`⚠ Promemoria scaduto: ${overdue[0].text}`);
+  else if (overdue.length > 1) bannerIssues.push(`⚠ ${overdue.length} promemoria scaduti`);
+  if (dueToday.length === 1) bannerIssues.push(`Scade oggi: ${dueToday[0].text}`);
+  else if (dueToday.length > 1) bannerIssues.push(`${dueToday.length} promemoria scadono oggi`);
   if (open.length === 1) bannerIssues.push('1 promemoria aperto');
   else if (open.length > 1) bannerIssues.push(`${open.length} promemoria aperti`);
   if (!input.bridgeConfigured) bannerIssues.push('Ponte Nova non configurato');
@@ -105,6 +122,8 @@ export function buildHomeSummary(input: HomeSummaryInput): HomeSummaryData {
   return {
     openReminders: open.length,
     openReminderTexts,
+    overdueReminderTexts: overdue.map(r => r.text),
+    dueTodayReminderTexts: dueToday.map(r => r.text),
     openShoppingCount,
     nextEvent,
     todayEvent,

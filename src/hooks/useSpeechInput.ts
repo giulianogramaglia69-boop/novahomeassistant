@@ -14,6 +14,42 @@ const ERROR_MESSAGES: Record<string, string> = {
   'audio-capture': 'Nessun microfono trovato.',
 };
 
+// ─── Voce su iOS (funzioni pure, testabili) ─────────────────────────────────
+// Safari iOS NON ha SpeechRecognition (né webkitSpeechRecognition): il
+// microfono in-app non può funzionare lì, non è un bug da sistemare.
+// VERIFICATO: prima di questo punto nel codice non esisteva alcun rilevamento
+// iOS — il pulsante microfono in chat era attivo anche su iPhone e al tap
+// mostrava solo il toast "Riconoscimento vocale non supportato." (via
+// useVoiceWake). Ora il pulsante è disabilitato su iOS e la chat mostra il
+// suggerimento di usare il microfono della tastiera per dettare.
+// La dettatura nativa iOS inserisce testo con eventi di input normali:
+// l'onChange della textarea la riceve come digitazione e Invio per inviare
+// non scatta durante la dettatura (iOS non emette Enter dettando).
+
+const IOS_RE = /\b(iPhone|iPad|iPod)\b/i;
+const IPAD_OS13_RE = /\bMacintosh\b.*\bMobile\b/i; // iPadOS 13+ si finge Mac
+
+export function isIOSDevice(userAgent: string): boolean {
+  return IOS_RE.test(userAgent) || IPAD_OS13_RE.test(userAgent);
+}
+
+/** true = iPhone/iPad senza riconoscimento vocale web: va mostrato il
+ *  suggerimento "usa il microfono della tastiera per dettare". */
+export function isIOSWithoutSpeechRecognition(
+  userAgent: string,
+  speechRecognitionSupported: boolean,
+): boolean {
+  return isIOSDevice(userAgent) && !speechRecognitionSupported;
+}
+
+/** Rilevamento nel browser corrente (userAgent + presenza di SpeechRecognition). */
+export function isCurrentDeviceIOSWithoutSpeechRecognition(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const sr = (window as unknown as Record<string, unknown>).SpeechRecognition
+    ?? (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
+  return isIOSWithoutSpeechRecognition(navigator.userAgent, Boolean(sr));
+}
+
 /**
  * Dettatura one-shot per i pulsanti microfono nei form (post-it, dispensa, spesa).
  * Un solo risultato finale, poi si ferma da sola. Non salva nulla: il testo

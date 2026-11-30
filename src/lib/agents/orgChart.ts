@@ -9,6 +9,7 @@ import type { BotIcon } from './icons';
 
 export type ToolName =
   | 'bridge_action'
+  | 'bridge_read'
   | 'plan'
   | 'add_reminder'
   | 'add_event'
@@ -17,6 +18,7 @@ export type ToolName =
   | 'add_shopping'
   | 'navigate'
   | 'web_search'
+  | 'web_fetch'
   | 'start_timer'
   | 'play_radio'
   | 'play_ambient'
@@ -28,6 +30,9 @@ export type ToolName =
 
 export const KNOWN_TOOLS: string[] = [
   'bridge_action',
+  // 'bridge_read': solo azioni ponte di LETTURA (es. 'status'); mai
+  // scritture (power, volume, ...). Vedi toolFilter.ts.
+  'bridge_read',
   'plan',
   'add_reminder',
   'add_event',
@@ -36,6 +41,7 @@ export const KNOWN_TOOLS: string[] = [
   'add_shopping',
   'navigate',
   'web_search',
+  'web_fetch',
   'start_timer',
   'play_radio',
   'play_ambient',
@@ -165,5 +171,25 @@ export function addBotToChart(chart: OrgChart, bot: BotCard): OrgChart {
         : d,
     ),
     bots: [...chart.bots, bot],
+  };
+}
+
+/**
+ * Aggiunge una divisione al chart in modo immutabile. Se una divisione con
+ * lo stesso id esiste già, ritorna il chart invariato. Serve per le
+ * divisioni create via form (Einstein): restano senza chief dedicato —
+ * il loro chiefId è 'thalia' (il Chief of Staff) — e parlano con Thalia.
+ */
+export function addDivisionToChart(
+  chart: OrgChart,
+  division: Division,
+): OrgChart {
+  if (chart.divisions.some((d) => d.id === division.id)) return chart;
+  return {
+    ...chart,
+    divisions: [
+      ...chart.divisions,
+      { ...division, botIds: [...division.botIds] },
+    ],
   };
 }

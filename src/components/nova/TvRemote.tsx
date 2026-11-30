@@ -1,5 +1,12 @@
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { BridgeDevice, isBridgeTvOnline } from '@/lib/bridge';
 import { BridgeDevicesHook } from '@/hooks/useBridgeDevices';
+import {
+  formatCountdown,
+  SLEEP_TIMER_EVENT,
+  SLEEP_TIMER_PRESETS,
+  type SleepTimerRequest,
+} from '@/lib/sleepTimer';
 
 interface Props {
   /** La TV Samsung dal ponte (null se non scoperta). */
@@ -21,6 +28,86 @@ const TvRemote = ({ tv, bridge }: Props) => {
     if (!tv) return;
     bridge.sendAction(tv.id, action, params).catch(() => {});
   };
+
+  /* ── Sleep timer (punto 6) ───────────────────────────────────────────
+   * Conto alla rovescia locale: allo scadere invia power off via ponte.
+   * La conferma è l'impostazione stessa del timer (pulsante o voce).
+   * Funziona SOLO ad app aperta e con la scheda Casa aperta: TvRemote
+   * vive in HomePanel, che viene smontato cambiando scheda — lo smontaggio
+   * ferma il timer e la TV non si spegne (vedi cleanup sotto). */
+  const [sleepRemaining, setSleepRemaining] = useState<number | null>(null);
+  const [sleepError, setSleepError] = useState<string | null>(null);
+  const sleepIntervalRef = useRef<number | null>(null);
+  const sleepFiredRef = useRef(false);
+  const tvRef = useRef(tv);
+  tvRef.current = tv;
+  const bridgeRef = useRef(bridge);
+  bridgeRef.current = bridge;
+
+  const stopSleepInterval = useCallback(() => {
+    if (sleepIntervalRef.current) {
+      window.clearInterval(sleepIntervalRef.current);
+      sleepIntervalRef.current = null;
+    }
+  }, []);
+
+  const startSleep = useCallback(
+    (minutes: number) => {
+      if (!tvRef.current) return;
+      stopSleepInterval();
+      setSleepError(null);
+      sleepFiredRef.current = false;
+      const endsAt = Date.now() + minutes * 60_000;
+      setSleepRemaining(minutes * 60);
+      sleepIntervalRef.current = window.setInterval(() => {
+        setSleepRemaining(Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)));
+      }, 1000);
+    },
+    [stopSleepInterval],
+  );
+
+  const cancelSleep = useCallback(() => {
+    stopSleepInterval();
+    setSleepRemaining(null);
+    setSleepError(null);
+  }, [stopSleepInterval]);
+
+  // Scadenza: spegne la TV via ponte con { want: 'off' }. GUARDIA
+  // OBBLIGATORIA: il ponte (v1.2.1) IGNORA `want` — 'power' è un toggle
+  // (KEY_POWER). Senza controllo, se la TV fosse già spenta lo scadere
+  // del timer la RIACCENDEREBBE. Si controlla quindi lo stato live:
+  // se la TV è già offline non si invia nulla (obiettivo già raggiunto).
+  // Se è online ma il ponte risponde 503, l'errore viene mostrato
+  // onestamente qui sotto (niente silent fail).
+  useEffect(() => {
+    if (sleepRemaining !== 0 || sleepFiredRef.current) return;
+    sleepFiredRef.current = true;
+    stopSleepInterval();
+    setSleepRemaining(null);
+    const currentTv = tvRef.current;
+    if (!currentTv) return;
+    if (!isBridgeTvOnline(currentTv)) return; // già spenta: niente da fare
+    bridgeRef.current
+      .sendAction(currentTv.id, 'power', { want: 'off' })
+      .catch((e: unknown) => {
+        setSleepError(e instanceof Error ? e.message : 'Spegnimento non riuscito — riprova.');
+      });
+  }, [sleepRemaining, stopSleepInterval]);
+
+  // Richieste di sleep timer a voce: Index spedisce l'evento
+  // 'nova-sleep-timer' (stesso pattern di 'nova-agent-action').
+  useEffect(() => {
+    const onSleepRequest = (e: Event) => {
+      const detail = (e as CustomEvent<SleepTimerRequest>).detail;
+      if (!detail || typeof detail.minutes !== 'number') return;
+      startSleep(detail.minutes);
+    };
+    window.addEventListener(SLEEP_TIMER_EVENT, onSleepRequest);
+    return () => window.removeEventListener(SLEEP_TIMER_EVENT, onSleepRequest);
+  }, [startSleep]);
+
+  // Smontaggio (cambio scheda / chiusura app): il timer si ferma.
+  useEffect(() => () => stopSleepInterval(), [stopSleepInterval]);
 
   const btn = (
     label: string,
@@ -61,7 +148,7 @@ const TvRemote = ({ tv, bridge }: Props) => {
       )}
       {!noBridge && !noTv && !online && (
         <div className="text-[0.65rem] text-muted-foreground leading-snug mb-3">
-          TV spenta o non raggiungibile — accendila per usare il telecomando.
+          TV spenta o non raggiungibile — premi Accensione per svegliarla (Wake-on-LAN) o accendila per usare il telecomando.
         </div>
       )}
 
@@ -142,6 +229,43 @@ const TvRemote = ({ tv, bridge }: Props) => {
           {btn('YouTube', 'Apri YouTube', () => send('launch_app', { app_id: 'youtube' }), 'py-2 text-[0.65rem]')}
           {btn('Netflix', 'Apri Netflix', () => send('launch_app', { app_id: 'netflix' }), 'py-2 text-[0.65rem]')}
           {btn('Spotify', 'Apri Spotify', () => send('launch_app', { app_id: 'spotify' }), 'py-2 text-[0.65rem]')}
+        </div>
+      </div>
+
+      {/* Sleep timer — spegne la TV allo scadere. Solo ad app aperta e con
+          la scheda Casa aperta: cambiare scheda ferma il timer. */}
+      <div className="mt-4 border-t border-border pt-3">
+        <div className="text-[0.55rem] text-muted-foreground font-mono mb-1.5">SLEEP TIMER · SPEGNI TRA</div>
+        <div className="grid grid-cols-4 gap-2">
+          {SLEEP_TIMER_PRESETS.map((m) => (
+            <Fragment key={m}>
+              {btn(`${m} min`, `Spegni la TV tra ${m} minuti`, () => startSleep(m), 'py-2 text-[0.65rem]')}
+            </Fragment>
+          ))}
+          <button
+            type="button"
+            aria-label="Annulla sleep timer"
+            onClick={cancelSleep}
+            disabled={sleepRemaining == null}
+            className="rounded-xl bg-card border border-border text-foreground text-[0.65rem] font-syne font-semibold py-2 transition-all active:scale-90 hover:border-primary/40 hover:bg-primary/5 disabled:opacity-30 min-h-[44px]"
+          >
+            Annulla
+          </button>
+        </div>
+        {sleepRemaining != null && (
+          <div className="mt-2 text-center" aria-live="polite">
+            <span className="font-mono text-[1rem] font-bold text-foreground">
+              {formatCountdown(sleepRemaining)}
+            </span>
+            <span className="text-[0.6rem] text-muted-foreground"> allo spegnimento della TV</span>
+          </div>
+        )}
+        {sleepError && (
+          <div className="mt-2 text-[0.65rem] text-destructive">{sleepError}</div>
+        )}
+        <div className="mt-2 text-[0.6rem] text-muted-foreground leading-snug">
+          Funziona solo ad app aperta, con la scheda Casa aperta: se chiudi
+          l'app o cambi scheda, il timer si ferma e la TV non si spegne.
         </div>
       </div>
 

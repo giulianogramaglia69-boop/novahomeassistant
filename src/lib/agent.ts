@@ -26,7 +26,15 @@ export interface AgentPlan {
   status: 'active' | 'paused' | 'done' | 'cancelled';
   currentIndex: number;
   profileName: string;
+  /** Slug del bot proprietario del piano ('thalia', 'flight-agent', ...).
+   *  Ogni bot ha la sua coda di piani: i piani di bot diversi non si
+   *  bloccano né si mescolano. I piani salvati prima di questo campo
+   *  (legacy) appartengono a Thalia. */
+  botId: string;
 }
+
+/** Bot proprietario dei piani legacy salvati senza `botId`. */
+export const DEFAULT_PLAN_BOT_ID = 'thalia';
 
 /** Payload atteso per un passo 'bridge'. */
 export interface BridgeStepPayload {
@@ -105,6 +113,11 @@ function parsePlanObject(data: unknown): AgentPlan | null {
     status,
     currentIndex,
     profileName: typeof data.profileName === 'string' ? data.profileName : '',
+    // Migrazione legacy: un piano salvato senza botId appartiene a Thalia.
+    botId:
+      typeof data.botId === 'string' && data.botId.trim()
+        ? data.botId.trim()
+        : DEFAULT_PLAN_BOT_ID,
   };
 }
 
@@ -342,6 +355,11 @@ export function loadPlans(): AgentPlan[] {
   }
 }
 
+/** Piani di un solo bot (coda isolata): i piani degli altri bot restano fuori. */
+export function plansForBot(plans: AgentPlan[], botId: string): AgentPlan[] {
+  return plans.filter((p) => (p.botId?.trim() || DEFAULT_PLAN_BOT_ID) === botId);
+}
+
 /** Salva i piani; ignora silenziosamente se lo storage non è disponibile. */
 export function savePlans(plans: AgentPlan[]): void {
   if (!storageAvailable()) return;
@@ -350,4 +368,9 @@ export function savePlans(plans: AgentPlan[]): void {
   } catch {
     /* storage pieno o bloccato: i piani restano solo in memoria */
   }
+}
+
+/** Elimina i piani di un bot (es. quando il bot viene rimosso): gli altri restano intatti. */
+export function removePlansForBot(botId: string): void {
+  savePlans(loadPlans().filter((p) => (p.botId?.trim() || DEFAULT_PLAN_BOT_ID) !== botId));
 }

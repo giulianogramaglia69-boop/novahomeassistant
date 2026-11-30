@@ -14,6 +14,16 @@ export interface Reminder {
   text: string;
   done: boolean;
   createdAt: string;
+  /** Scadenza ISO (timestamptz). null/assente = nessuna scadenza.
+   *  Persiste su DB solo dopo la migration 20261130180000; prima vive in
+   *  localStorage (fallback in src/lib/reminders.ts). */
+  dueDate?: string | null;
+  /** Quando il promemoria è stato completato (ISO). null/assente = mai
+   *  completato (o completato prima di questa versione). Serve al diario
+   *  giornaliero ("cosa hai completato oggi"). Persiste su DB solo dopo
+   *  la migration 20261130180000; prima vive in localStorage (fallback
+   *  in src/lib/reminders.ts). */
+  completedAt?: string | null;
 }
 
 export interface ChatMessage {

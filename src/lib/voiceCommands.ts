@@ -18,16 +18,22 @@
 //   pause          → 'samsung-tv' | 'chromecast-camera', 'pause', {}
 //   launch_app     → 'samsung-tv' | 'chromecast-camera', 'launch_app', { app_id: 'youtube' | 'netflix' | 'spotify' }
 //   source         → 'samsung-tv', 'source', { source: 'tv' | 'HDMI1' | 'HDMI2' }
+//   sleep_timer    → 'samsung-tv', 'power', { want: 'off' } DOPO N minuti
+//                     (il timer vive in TvRemote; la conferma è
+//                     l'impostazione stessa del timer, vedi src/lib/sleepTimer.ts)
 //
 // Nota: la TV non è più su SmartThings — il controllo reale passa dal
 // ponte Nova Bridge. Il coordinatore (Index.tsx) cabla questo parser
 // nella chat e chiede conferma prima delle azioni mutanti.
 
+import { parseSleepTimer } from './sleepTimer';
+
 export type VoiceCommand =
   | { kind: 'power'; target: 'tv'; want: 'on' | 'off' }
   | { kind: 'volume_up' | 'volume_down' | 'mute' | 'channel_up' | 'channel_down' | 'play' | 'pause'; target: 'tv' | 'chromecast' }
   | { kind: 'launch_app'; target: 'tv' | 'chromecast'; app: 'youtube' | 'netflix' | 'spotify' }
-  | { kind: 'source'; target: 'tv'; source: 'tv' | 'HDMI1' | 'HDMI2' };
+  | { kind: 'source'; target: 'tv'; source: 'tv' | 'HDMI1' | 'HDMI2' }
+  | { kind: 'sleep_timer'; target: 'tv'; minutes: number };
 
 /** Normalizza il testo: minuscole, toglie la wake word iniziale, toglie la punteggiatura e gli accenti, collassa gli spazi. */
 function normalize(text: string): string {
@@ -78,6 +84,16 @@ export function parseVoiceCommand(text: string): VoiceCommand | null {
   // App: "apri youtube", "metti netflix sul chromecast", "apri spotify in camera".
   const app = parseApp(t);
   if (app) return { kind: 'launch_app', target: detectTarget(t), app };
+
+  // Sleep timer: "spegni la tv tra 30 minuti", "timer tv 15 minuti",
+  // "spegni tra un'ora". PRIMA dell'accensione: "spegni la tv tra 30
+  // minuti" contiene "spegni" ma NON è uno spegnimento immediato.
+  // Contesto richiesto qui (non nel parser puro): tv/spegni — una durata
+  // nuda ("tra 5 minuti", "metti un timer di 5 minuti") resta al timer
+  // generico/AI e NON diventa uno sleep timer TV.
+  const sleep =
+    /\b(tv|televisione|televisore|spegni|spegnere|spengi)\b/.test(t) ? parseSleepTimer(t) : null;
+  if (sleep) return { kind: 'sleep_timer', target: 'tv', minutes: sleep.minutes };
 
   // Accensione: "accendi la tv", "spegni la televisione".
   // 'power' esiste solo per la TV: "accendi il chromecast" non è rappresentabile.
@@ -161,5 +177,7 @@ export function describeVoiceCommand(cmd: VoiceCommand): string {
       return `Aprire ${APP_LABEL[cmd.app]} ${TARGET_LABEL[cmd.target].su}`;
     case 'source':
       return cmd.source === 'tv' ? 'Passare alla sorgente TV' : `Passare a ${cmd.source}`;
+    case 'sleep_timer':
+      return `Spegni la TV tra ${cmd.minutes} minuti`;
   }
 }

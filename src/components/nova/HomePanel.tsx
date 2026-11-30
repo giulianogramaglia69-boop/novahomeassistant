@@ -3,6 +3,7 @@ import { CalendarEvent } from '@/hooks/useCalendar';
 import { ShoppingItem } from '@/hooks/useShoppingList';
 import { Reminder, TabId } from '@/lib/types';
 import HomeSummary from './HomeSummary';
+import WatchlistPanel from './WatchlistPanel';
 import {
   bridgeTypeIcon,
   bridgeTypeLabel,
@@ -21,12 +22,14 @@ interface Props {
   shoppingItems: ShoppingItem[];
   upcomingEvents: CalendarEvent[];
   onNavigate?: (tab: TabId) => void;
+  /** Messaggio pronto dalla watchlist da mandare in chat a Thalia. */
+  onAskThalia?: (message: string) => void;
 }
 
 /** Pagina Casa: solo ciò che è reale — i dispositivi del ponte Nova
  *  Bridge e il telecomando della TV Samsung. Niente scene, stanze finte
  *  o consumi stimati: quelli non comandano nulla di vero. */
-const HomePanel = ({ bridge, profileName, reminders, shoppingItems, upcomingEvents, onNavigate }: Props) => {
+const HomePanel = ({ bridge, profileName, reminders, shoppingItems, upcomingEvents, onNavigate, onAskThalia }: Props) => {
   const tv = findBridgeTv(bridge.devices);
 
   return (
@@ -42,6 +45,9 @@ const HomePanel = ({ bridge, profileName, reminders, shoppingItems, upcomingEven
         bridgeError={bridge.error?.message ?? null}
         onNavigate={onNavigate}
       />
+
+      {/* ─── VIAGGI DA TENERE D'OCCHIO ─── */}
+      <WatchlistPanel onAskThalia={onAskThalia} />
 
       {/* ─── DISPOSITIVI REALI · PONTE NOVA ─── */}
       <div>

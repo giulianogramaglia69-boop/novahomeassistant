@@ -3,9 +3,11 @@ import ReactMarkdown from 'react-markdown';
 import { ChatMessage } from '@/lib/types';
 import { VoiceState } from '@/hooks/useVoiceWake';
 import BotBar from '@/components/nova/BotBar';
+import CreateBotModal from '@/components/nova/CreateBotModal';
 import MentionMenu from '@/components/nova/MentionMenu';
-import { type BotCard } from '@/lib/agents/orgChart';
+import { type BotCard, type OrgChart } from '@/lib/agents/orgChart';
 import { normalizeText, parseMention } from '@/lib/agents/router';
+import { isCurrentDeviceIOSWithoutSpeechRecognition } from '@/hooks/useSpeechInput';
 import {
   allRowOffset,
   filterMentionBots,
@@ -27,12 +29,20 @@ interface Props {
   onVoiceStop: () => void;
   /** Tutti i bot indirizzabili (addressableBots(chart): Thalia per prima). */
   bots: BotCard[];
+  /** Org chart corrente (serve al form "Crea bot": divisioni + validazione). */
+  orgChart: OrgChart;
+  /** Chart aggiornato dopo la creazione di un bot (risale a Index). */
+  onBotCreated: (nextChart: OrgChart) => void;
+  /** Id dei bot eliminabili (creati con Einstein) e callback di eliminazione confermata (risale a Index). */
+  deletableBotIds?: ReadonlySet<string>;
+  onDeleteBot?: (bot: BotCard) => void;
 }
 
-const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, onVoiceStart, onVoiceStop, bots }: Props) => {
+const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, onVoiceStart, onVoiceStop, bots, orgChart, onBotCreated, deletableBotIds, onDeleteBot }: Props) => {
   const [input, setInput] = useState('');
   const [mention, setMention] = useState<ActiveMention | null>(null);
   const [highlighted, setHighlighted] = useState(0);
+  const [showCreateBot, setShowCreateBot] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const inputWrapRef = useRef<HTMLDivElement>(null);
@@ -176,6 +186,13 @@ const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, o
 
   const isActive = voiceState === 'listening' || voiceState === 'processing';
 
+  // Safari iOS non ha SpeechRecognition: il microfono in-app non può
+  // funzionare (prima mostrava solo un toast d'errore al tap). Su iPhone il
+  // pulsante è disabilitato e sotto l'input compare il suggerimento di
+  // dettare con il microfono della tastiera, che funziona: la dettatura
+  // nativa inserisce testo via onChange come una digitazione.
+  const iosNoVoice = useMemo(() => isCurrentDeviceIOSWithoutSpeechRecognition(), []);
+
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center justify-between px-4 pt-3 pb-2 shrink-0">
@@ -233,18 +250,34 @@ const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, o
           activeBotId={activeBotId}
           onSelect={(bot) => insertAddressing(bot.name)}
           onSelectAll={() => insertAddressing('tutti')}
+          onCreateBot={() => setShowCreateBot(true)}
+          deletableBotIds={deletableBotIds}
+          onDeleteBot={onDeleteBot}
         />
       </div>
 
+      {showCreateBot && (
+        <CreateBotModal
+          orgChart={orgChart}
+          onClose={() => setShowCreateBot(false)}
+          onCreated={onBotCreated}
+        />
+      )}
+
       <div className="relative p-3 px-3 sm:px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-primary/20 bg-background/70 backdrop-blur-[20px] flex gap-2 sm:gap-2.5 items-end shrink-0">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 h-px w-2/3 bg-gradient-to-r from-transparent via-primary/60 to-transparent" />
-        {/* Mic button */}
+        {/* Mic button — disabilitato su iOS: Safari non ha SpeechRecognition */}
         <button
           onClick={isActive ? onVoiceStop : onVoiceStart}
+          disabled={iosNoVoice}
+          aria-label={iosNoVoice ? 'Voce non supportata su iPhone' : 'Parla con Nova'}
+          title={iosNoVoice ? 'Su iPhone usa il microfono della tastiera per dettare' : undefined}
           className={`w-[44px] h-[44px] rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 ${
-            isActive
-              ? 'bg-destructive/20 border-2 border-destructive text-destructive animate-pulse'
-              : 'hud-card text-muted-foreground hover:text-primary'
+            iosNoVoice
+              ? 'hud-card text-muted-foreground/40 cursor-not-allowed'
+              : isActive
+                ? 'bg-destructive/20 border-2 border-destructive text-destructive animate-pulse'
+                : 'hud-card text-muted-foreground hover:text-primary'
           }`}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -282,6 +315,13 @@ const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, o
           <svg width="18" height="18" viewBox="0 0 24 24" fill="white"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
         </button>
       </div>
+
+      {/* Suggerimento dettatura su iPhone: Safari non ha SpeechRecognition. */}
+      {iosNoVoice && (
+        <div className="shrink-0 px-4 pb-[calc(0.5rem+env(safe-area-inset-bottom))] -mt-1 text-[0.62rem] text-muted-foreground leading-snug">
+          🎤 Su iPhone la voce in-app non è supportata da Safari: usa il microfono della tastiera per dettare.
+        </div>
+      )}
     </div>
   );
 };

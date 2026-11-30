@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { TabId, Profile } from '@/lib/types';
 import { useChat, ChatToolAction, ChatContext } from '@/hooks/useChat';
 import { useDevices } from '@/hooks/useDevices';
@@ -58,14 +58,23 @@ import { useAnnouncements } from '@/hooks/useNovaItems';
 import { usePresenceSim } from '@/hooks/usePresenceSim';
 import { parseVoiceCommand, describeVoiceCommand, VoiceCommand } from '@/lib/voiceCommands';
 import { parseRememberRequest } from '@/lib/profileMemory';
-import { seedOrgChart } from '@/lib/agents/divisions/travel';
+import { loadCustomBots, loadOrgChart, removeCustomBot } from '@/lib/agents/customBots';
 import { parseMention, classify, route } from '@/lib/agents/router';
 import { broadcast, addressableBots, CHIEF_OF_STAFF_CARD } from '@/lib/agents/orchestrator';
-import { findBot, type BotCard } from '@/lib/agents/orgChart';
+import { findBot, type BotCard, type OrgChart } from '@/lib/agents/orgChart';
 import { filterActionsForBot } from '@/lib/agents/toolFilter';
 import { findBridgeTv, isBridgeTvOnline, BridgeError, type BridgeDevice } from '@/lib/bridge';
-import { parsePlanPayload, type AgentStep } from '@/lib/agent';
+import { parsePlanPayload, removePlansForBot, type AgentStep } from '@/lib/agent';
+import { formatHandoffSummary, loadHandoffs } from '@/lib/agents/sharedMemory';
 import { useAgentPlans } from '@/hooks/useAgentPlans';
+import { buildMorningSummary } from '@/lib/morningSummary';
+import { buildDailyDiary, type DailyDiaryInput } from '@/lib/diary';
+import { getDueStatus } from '@/lib/reminders';
+import { loadWatchlist, dueForCheck, isAlert, formatShortDate } from '@/lib/travel/watchlist';
+import { useRoutines } from '@/hooks/useRoutines';
+import RoutinesPanel from '@/components/nova/RoutinesPanel';
+import { SLEEP_TIMER_EVENT, type SleepTimerRequest } from '@/lib/sleepTimer';
+import { type Routine as DeviceRoutine, type RoutineAction } from '@/lib/routines';
 import {
   detectOfflineTransitions,
   shouldAlertDevice,
@@ -74,12 +83,14 @@ import {
   saveAlertStore,
   OFFLINE_ALERT_THROTTLE_MS,
 } from '@/lib/deviceAlerts';
-import { buildMorningSummary } from '@/lib/morningSummary';
 
 const IDLE_MS = 5 * 60 * 1000;
 
 /** Chiave localStorage: data (YYYY-MM-DD) dell'ultimo riepilogo mattutino inviato. */
 const MORNING_SUMMARY_KEY = 'nova-morning-summary';
+
+/** Chiave localStorage: data (YYYY-MM-DD) dell'ultimo diario serale inviato. */
+const DIARY_KEY = 'nova-diary-date';
 
 /** Attesa per i passi 'delay' dei piani (max 30 s, come nelle sequenze). */
 function sleep(ms: number): Promise<void> {
@@ -199,6 +210,64 @@ const Index = () => {
   // l'azione ponte 'power' è un toggle, quindi si conferma prima).
   const pendingVoiceCmd = useRef<VoiceCommand | null>(null);
 
+  // ── Routine automatiche (punto 5) ───────────────────────────────────
+  // Valutate ogni 30 s da useRoutines QUANDO L'APP È APERTA (niente
+  // background): a app chiusa non scatta nulla. L'esecuzione vive qui:
+  // 'power' è un toggle e il ponte ignora `want`, quindi si controlla lo
+  // stato live prima di inviare (come executeStep) e si salta l'azione se
+  // lo stato è già quello voluto. La conferma è l'approvazione della
+  // routine stessa (toggle nel pannello), non una conferma allo scatto.
+  const routines = useRoutines({
+    devices: bridge.devices,
+    onFire: async (routine: DeviceRoutine, actions: RoutineAction[]) => {
+      for (const a of actions) {
+        const targetId = bridge.devices.find((d) => d.id === a.deviceId)?.id;
+        if (!targetId) {
+          chat.pushAssistant(`Routine "${routine.name}": dispositivo ${a.deviceId} non trovato nel ponte.`);
+          continue;
+        }
+        try {
+          if (a.action === 'power') {
+            const want = (a.params as { want?: string } | undefined)?.want;
+            const online = isBridgeTvOnline(findBridgeTv(bridge.devices));
+            if (want === 'on' && online) continue; // già accesa
+            if (want === 'off' && !online) continue; // già spenta
+          }
+          await bridge.sendAction(targetId, a.action, a.params ?? {});
+        } catch (e) {
+          chat.pushAssistant(`Routine "${routine.name}": ${e instanceof BridgeError ? e.message : 'azione non riuscita.'}`);
+        }
+      }
+      if (routine.id === 'buongiorno') {
+        // Stesso riepilogo del mattino, ma scatenato dalla routine: la
+        // chiave MORNING_SUMMARY_KEY (controllata prima) evita il doppio
+        // invio con l'effetto mattutino.
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        try {
+          if (localStorage.getItem(MORNING_SUMMARY_KEY) !== today) {
+            localStorage.setItem(MORNING_SUMMARY_KEY, today);
+            const eventsToday = calendar.getEventsForDate(today);
+            const openReminders = reminders.reminders.filter((r) => !r.done).map((r) => r.text);
+            const offlineDevices = bridge.devices
+              .filter((d) => d.status === 'offline' || d.live?.online === false)
+              .map((d) => d.name);
+            chat.pushAssistant(buildMorningSummary({
+              profileName: profile?.name || 'Giuliano',
+              weather: weather.weather,
+              eventsToday: eventsToday.map((e) => ({ title: e.title, startTime: e.startTime })),
+              openReminders,
+              offlineDevices,
+              hour: now.getHours(),
+            }));
+          }
+        } catch { /* ignore */ }
+      }
+      if (routine.id === 'cinema') devices.applyScene('cinema');
+      chat.pushAssistant(`Routine "${routine.name}" eseguita.`);
+    },
+  });
+
   useEffect(() => {
     notif.checkTimers(timers.timers);
   }, [timers.timers, notif.checkTimers]);
@@ -303,6 +372,56 @@ const Index = () => {
     }));
   }, [unlocked, profile, weather.weather, weather.loading, bridge.devices, bridge.loading, calendar.getEventsForDate, reminders.reminders, chat.pushAssistant]);
 
+  // ── Diario giornaliero (punto 7) ────────────────────────────────────
+  // Solo dati reali già disponibili (promemoria completati oggi — serve
+  // Reminder.completedAt, vedi useReminders — piani completati dalle
+  // handoff notes, promemoria in scadenza domani, eventi di domani,
+  // dispositivi offline, watchlist da riverificare). Se non c'è niente
+  // da dire, il builder lo dice: niente invenzioni. Definito PRIMA di
+  // tryHandleLocalCommand (che lo usa): l'array delle dipendenze di
+  // useCallback viene valutato subito, quindi una definizione dopo
+  // sarebbe un ReferenceError (TDZ). I nomi dei bot si leggono dal chart
+  // persistito (loadOrgChart), sempre aggiornato, senza dipendere dallo
+  // state orgChart dichiarato più sotto.
+  const collectDiaryInput = useCallback((): DailyDiaryInput | null => {
+    if (!profile) return null;
+    const now = new Date();
+    const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowNoon = new Date(tomorrow);
+    tomorrowNoon.setHours(12, 0, 0, 0);
+    const chart = loadOrgChart();
+    return {
+      profileName: profile.name,
+      hour: now.getHours(),
+      completedReminders: reminders.reminders
+        .filter((r) => r.done && r.completedAt && new Date(r.completedAt).getTime() >= startOfToday.getTime())
+        .map((r) => r.text),
+      completedPlans: loadHandoffs()
+        .filter((h) => h.createdAt >= startOfToday.getTime())
+        .map((h) => ({ botName: findBot(chart, h.fromBot)?.name ?? h.fromBot, title: h.task })),
+      openRemindersDueTomorrow: reminders.reminders
+        .filter((r) => !r.done && getDueStatus(r.dueDate, tomorrowNoon) === 'dueToday')
+        .map((r) => r.text),
+      eventsTomorrow: calendar.getEventsForDate(ymd(tomorrow)).map((e) => ({ title: e.title, startTime: e.startTime })),
+      offlineDevices: bridge.devices
+        .filter((d) => d.status === 'offline' || d.live?.online === false)
+        .map((d) => d.name),
+      watchedTripsDue: loadWatchlist()
+        .filter((t) => dueForCheck(t, now) || isAlert(t))
+        .map((t) => {
+          const dates = t.returnDate
+            ? `${formatShortDate(t.departDate)}–${formatShortDate(t.returnDate)}`
+            : formatShortDate(t.departDate);
+          return `${t.origin}→${t.destination} ${dates} — prezzo da riverificare`;
+        }),
+      isFridayTomorrow: tomorrow.getDay() === 5,
+    };
+  }, [profile, reminders.reminders, calendar.getEventsForDate, bridge.devices]);
+
   // ── Comandi locali (voce/testo) che agiscono davvero ──────────────
   // Intercettati PRIMA della chat AI: il controllo TV via SmartThings
   // dell'edge function è morto (TV non più su SmartThings), quello reale
@@ -346,6 +465,22 @@ const Index = () => {
   }, [bridge, chat]);
 
   const handleVoiceCommand = useCallback((cmd: VoiceCommand) => {
+    if (cmd.kind === 'sleep_timer') {
+      // Sleep timer TV (punto 6): l'impostazione stessa è la conferma
+      // (niente pendingVoiceCmd, niente runVoiceCommand). Il timer vive
+      // in TvRemote (scheda Casa): si va lì e si spedisce l'evento
+      // 'nova-sleep-timer', stesso pattern di 'nova-agent-action'.
+      // Solo ad app aperta e con la scheda Casa aperta: cambiando scheda
+      // TvRemote si smonta e il timer si ferma.
+      const tv = findBridgeTv(bridge.devices);
+      if (!isBridgeTvOnline(tv)) { chat.pushAssistant('La TV è già spenta — niente da spegnere.'); return; }
+      setTab('home');
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent<SleepTimerRequest>(SLEEP_TIMER_EVENT, { detail: { minutes: cmd.minutes, source: 'voice' } }));
+      }, 50);
+      chat.pushAssistant(`${describeVoiceCommand(cmd)} — la TV si spegnerà tra ${cmd.minutes} minuti (solo con l'app aperta, scheda Casa).`);
+      return;
+    }
     if (cmd.kind === 'power') {
       const tv = findBridgeTv(bridge.devices);
       const online = isBridgeTvOnline(tv);
@@ -440,12 +575,22 @@ const Index = () => {
     }
   }, [bridge, devices, timers, radio, ambient, tts]);
 
+  // Note di handoff già annunciate in chat: un piano completato viene
+  // riepilogato da Thalia una sola volta, anche con re-render/StrictMode.
+  const announcedHandoffs = useRef(new Set<string>());
+
   const agentPlans = useAgentPlans({
     executeStep,
     onProgress: (m: string) => chat.pushAssistant(m),
+    onPlanDone: (_plan, note) => {
+      if (announcedHandoffs.current.has(note.id)) return;
+      announcedHandoffs.current.add(note.id);
+      const botName = findBot(orgChart, note.fromBot)?.name ?? note.fromBot;
+      chat.pushAssistant(formatHandoffSummary(note, botName), 'Thalia');
+    },
   });
 
-  const handleToolActions = useCallback((actions: ChatToolAction[]) => {
+  const handleToolActions = useCallback((actions: ChatToolAction[], botId = 'thalia') => {
     for (const action of actions) {
       window.dispatchEvent(new CustomEvent('nova-agent-action', { detail: action }));
       switch (action.type) {
@@ -593,7 +738,9 @@ const Index = () => {
         }
         case 'plan': {
           const plan = parsePlanPayload(action.payload || '');
-          if (plan) agentPlans.startPlan(plan);
+          // Il piano appartiene al bot che ha risposto: finisce nella SUA
+          // coda, isolata da quelle degli altri bot.
+          if (plan) agentPlans.startPlan({ ...plan, botId });
           else chat.pushAssistant('Non sono riuscito a leggere il piano — riprova.');
           break;
         }
@@ -649,6 +796,13 @@ const Index = () => {
         return true;
       }
     }
+    // Diario giornaliero (punto 7): "com'è andata oggi?" / "diario" —
+    // solo dati reali, mai inventati (vedi collectDiaryInput).
+    if (/^(com['’]è andata oggi|come è andata la giornata|diario)\b/i.test(trimmed)) {
+      const input = collectDiaryInput();
+      if (input) chat.pushAssistant(buildDailyDiary(input), 'Thalia');
+      return true;
+    }
     const rem = parseRememberRequest(trimmed);
     if (rem) {
       await memory.remember(rem.key, rem.value);
@@ -661,10 +815,42 @@ const Index = () => {
       return true;
     }
     return false;
-  }, [chat, memory, runVoiceCommand, handleVoiceCommand, agentPlans]);
+  }, [chat, memory, runVoiceCommand, handleVoiceCommand, agentPlans, collectDiaryInput]);
 
-  /** Org chart dell'organizzazione Nova (Thalia chief of staff + Divisione A Viaggi). */
-  const orgChart = useMemo(() => seedOrgChart(), []);
+  /** Org chart dell'organizzazione Nova (Thalia chief of staff + Divisione A
+   *  Viaggi + Divisione B Casa + bot creati con Einstein, persistiti in
+   *  localStorage). È uno state, non un useMemo: la creazione di un bot
+   *  (CreateBotModal) lo aggiorna e la BotBar/menu @/router lo vedono subito. */
+  const [orgChart, setOrgChart] = useState<OrgChart>(() => loadOrgChart());
+  const handleBotCreated = useCallback((next: OrgChart) => setOrgChart(next), []);
+  /** Id dei bot creati con Einstein (gli unici eliminabili dalla barra). */
+  const customBotIds = useMemo(
+    () => new Set(loadCustomBots().bots.map((b) => b.id)),
+    [orgChart],
+  );
+  /** Eliminazione confermata di un bot creato: rimuove bot + piani e aggiorna il chart (BotBar/menu @/router lo vedono subito). */
+  const handleBotDeleted = useCallback((bot: BotCard) => {
+    removeCustomBot(bot.id);
+    removePlansForBot(bot.id);
+    setOrgChart(loadOrgChart());
+  }, []);
+
+  // Trigger serale: una sola volta al giorno, alle 21:00, ad app aperta
+  // (stesso pattern del riepilogo mattutino; l'effetto si riattiva a ogni
+  // refresh del ponte, quindi scatta entro ~30 s dalle 21:00). Solo testo
+  // in chat, niente TTS.
+  useEffect(() => {
+    if (!unlocked || !profile) return;
+    const now = new Date();
+    if (now.getHours() !== 21) return;
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    try {
+      if (localStorage.getItem(DIARY_KEY) === today) return;
+    } catch { return; }
+    try { localStorage.setItem(DIARY_KEY, today); } catch { /* ignore */ }
+    const input = collectDiaryInput();
+    if (input) chat.pushAssistant(buildDailyDiary(input), 'Thalia');
+  }, [unlocked, profile, bridge.devices, collectDiaryInput, chat.pushAssistant]);
 
   /** Contesto passato alla chat (e alla edge function nova-chat). */
   const buildChatContext = useCallback((): ChatContext => ({
@@ -719,7 +905,7 @@ const Index = () => {
           fromBot: bot.name,
           appendUser: false,
         });
-        handleToolActions(filterActionsForBot(actions, bot));
+        handleToolActions(filterActionsForBot(actions, bot), bot.id);
         return reply;
       });
       return;
@@ -759,7 +945,7 @@ const Index = () => {
       fromBot: target.name,
       appendUser: false,
     });
-    handleToolActions(filterActionsForBot(actions, target));
+    handleToolActions(filterActionsForBot(actions, target), target.id);
   }, [chat, buildChatContext, handleToolActions, habits, orgChart, tryHandleLocalCommand]);
 
   const [mirror, setMirror] = useState(false);
@@ -877,18 +1063,29 @@ const Index = () => {
             onVoiceStart={voice.startListening}
             onVoiceStop={voice.stopListening}
             bots={addressableBots(orgChart)}
+            orgChart={orgChart}
+            onBotCreated={handleBotCreated}
+            deletableBotIds={customBotIds}
+            onDeleteBot={handleBotDeleted}
           />
         );
       case 'home':
         return (
-          <HomePanel
-            bridge={bridge}
-            profileName={profile.name}
-            reminders={reminders.reminders}
-            shoppingItems={shopping.items}
-            upcomingEvents={calendar.getUpcomingEvents(5)}
-            onNavigate={setTab}
-          />
+          <>
+            <HomePanel
+              bridge={bridge}
+              profileName={profile.name}
+              reminders={reminders.reminders}
+              shoppingItems={shopping.items}
+              upcomingEvents={calendar.getUpcomingEvents(5)}
+              onNavigate={setTab}
+              onAskThalia={(message) => {
+                sendWithContext(message);
+                setTab('chat');
+              }}
+            />
+            <RoutinesPanel routines={routines.routines} onToggle={routines.setEnabled} />
+          </>
         );
       case 'radio':
         return (
@@ -1074,6 +1271,10 @@ const Index = () => {
               onVoiceStart={voice.startListening}
               onVoiceStop={voice.stopListening}
               bots={addressableBots(orgChart)}
+              orgChart={orgChart}
+              onBotCreated={handleBotCreated}
+              deletableBotIds={customBotIds}
+              onDeleteBot={handleBotDeleted}
             />
           }
         />

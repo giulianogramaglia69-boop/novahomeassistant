@@ -96,6 +96,20 @@ const tools = [
   {
     type: "function",
     function: {
+      name: "web_fetch",
+      description: "Leggi una pagina web PUBBLICA e restituiscine titolo e testo. Usalo per verificare informazioni live su una pagina (es. prezzi di un volo o di un hotel su una pagina pubblica): riporta SOLO ciò che la pagina dice davvero, mai inventare. Non può aprire indirizzi privati, locali o di rete interna (mai il ponte Nova Bridge o la LAN di casa).",
+      parameters: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "URL pubblico http:// o https:// della pagina da leggere" },
+        },
+        required: ["url"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "start_timer",
       description: "Avvia un timer con durata in secondi e etichetta opzionale.",
       parameters: {
@@ -366,7 +380,191 @@ function bridgeActionLabel(device: string, action: string, params: any): string 
   }
 }
 
+// ── web_fetch: lettura di pagine web pubbliche (browser gratis per i bot) ──
+// Sicurezza fail closed: solo http/https, MAI host privati/loopback/RFC1918
+// (mai il ponte Nova Bridge o la LAN di casa), timeout 10s, risposta max
+// ~200KB, solo text/html e text/plain, niente credenziali/cookie/header
+// Authorization. La logica pura di validazione/parsing è duplicata dal
+// modulo testabile src/lib/agents/webFetch.ts (l'edge Deno non può
+// importare da src/): se cambi una regola, aggiorna ENTRAMBI i posti.
+const WEB_FETCH_TIMEOUT_MS = 10_000;
+const WEB_FETCH_MAX_BYTES = 200_000;
+const WEB_FETCH_MAX_CHARS = 4_000;
+
+function webFetchIsPrivateHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (h === "localhost" || h.endsWith(".local")) return true;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (v4) {
+    const o = v4.slice(1).map(Number);
+    if (o.some((n) => n < 0 || n > 255)) return true;
+    const [a, b] = o;
+    if (a === 10) return true; // 10/8
+    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16/12
+    if (a === 192 && b === 168) return true; // 192.168/16
+    if (a === 127) return true; // 127/8
+    if (a === 169 && b === 254) return true; // 169.254/16 (metadata cloud)
+    if (a === 100 && b >= 64 && b <= 127) return true; // 100.64/10
+    if (a === 0) return true; // 0/8
+    return false;
+  }
+  if (h === "::1" || h === "::") return true;
+  if (h.startsWith("fe8") || h.startsWith("fe9") || h.startsWith("fea") || h.startsWith("feb")) return true; // fe80::/10
+  if (h.startsWith("fc") || h.startsWith("fd")) return true; // fc00::/7
+  return false;
+}
+
+function webFetchValidateUrl(rawUrl: unknown): string | null {
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) return "URL vuoto: indica un indirizzo web pubblico.";
+  let url: URL;
+  try {
+    url = new URL(rawUrl.trim());
+  } catch {
+    return "URL non valido.";
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return "Posso aprire solo pagine http:// o https://.";
+  }
+  if (url.username || url.password) {
+    return "URL con credenziali incorporate non consentiti.";
+  }
+  if (webFetchIsPrivateHost(url.hostname)) {
+    return "URL non consentito: indirizzi privati, locali o di rete interna non sono raggiungibili.";
+  }
+  return null;
+}
+
+function webFetchDecodeEntities(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_m, code: string) => {
+      const n = Number(code);
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "";
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) => {
+      const n = parseInt(hex, 16);
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "";
+    });
+}
+
+function webFetchExtractTitle(html: string): string {
+  const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  if (!match) return "";
+  return webFetchDecodeEntities(match[1].replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim();
+}
+
+function webFetchExtractText(html: string): string {
+  const cleaned = html
+    .replace(/<script[\s\S]*?<\/script\s*>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style\s*>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ");
+  const text = webFetchDecodeEntities(cleaned.replace(/<[^>]*>/g, " "))
+    .replace(/[ \t\r\n\f\v]+/g, " ")
+    .trim();
+  if (text.length <= WEB_FETCH_MAX_CHARS) return text;
+  return text.slice(0, WEB_FETCH_MAX_CHARS).trimEnd() + "…";
+}
+
+async function webFetch(rawUrl: unknown): Promise<string> {
+  const invalid = webFetchValidateUrl(rawUrl);
+  if (invalid) return invalid;
+  const url = (rawUrl as string).trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WEB_FETCH_TIMEOUT_MS);
+  try {
+    // Redirect SEGUITI A MANO (max 5): ogni hop viene rivalidato, così
+    // un redirect verso un indirizzo privato/locale viene bloccato
+    // invece di essere seguito in silenzio.
+    let currentUrl = url;
+    let res: Response | null = null;
+    for (let hop = 0; hop <= 5; hop++) {
+      const attempt = await fetch(currentUrl, {
+        signal: controller.signal,
+        headers: { Accept: "text/html, text/plain" },
+        redirect: "manual",
+      });
+      const status = attempt.status;
+      if (status >= 300 && status < 400) {
+        const location = attempt.headers.get("location");
+        try { await attempt.body?.cancel(); } catch { /* ignore */ }
+        if (!location || hop === 5) {
+          return hop === 5
+            ? "Troppi redirect: la pagina non è leggibile."
+            : "La pagina reindirizza senza destinazione.";
+        }
+        let next: string;
+        try {
+          next = new URL(location, currentUrl).toString();
+        } catch {
+          return "Redirect verso un URL non valido.";
+        }
+        const hopInvalid = webFetchValidateUrl(next);
+        if (hopInvalid) return hopInvalid;
+        currentUrl = next;
+        continue;
+      }
+      res = attempt;
+      break;
+    }
+    if (!res) return "Impossibile raggiungere la pagina.";
+    if (!res.ok) return `La pagina non è raggiungibile (errore HTTP ${res.status}).`;
+    const contentType = res.headers.get("content-type") || "";
+    const baseType = contentType.split(";")[0].trim().toLowerCase();
+    if (baseType !== "text/html" && baseType !== "text/plain") {
+      return `Contenuto non leggibile (tipo: ${baseType || "sconosciuto"}): posso leggere solo pagine HTML o testo semplice.`;
+    }
+    // Lettura a streaming con tetto: oltre ~200KB si tronca, senza
+    // caricare in memoria una risposta potenzialmente enorme.
+    const reader = res.body?.getReader();
+    if (!reader) return "Impossibile leggere la pagina.";
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    let truncated = false;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > WEB_FETCH_MAX_BYTES) {
+          // Tieni solo fino al tetto, poi interrompi la lettura.
+          const keep = value.slice(0, Math.max(0, WEB_FETCH_MAX_BYTES - (total - value.byteLength)));
+          if (keep.byteLength > 0) chunks.push(keep);
+          truncated = true;
+          try { await reader.cancel(); } catch { /* ignore */ }
+          break;
+        }
+        chunks.push(value);
+      }
+    }
+    const merged = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+    let offset = 0;
+    for (const c of chunks) { merged.set(c, offset); offset += c.byteLength; }
+    const html = new TextDecoder("utf-8", { fatal: false }).decode(merged);
+    const title = webFetchExtractTitle(html);
+    const text = webFetchExtractText(html);
+    if (!text) return "La pagina non contiene testo leggibile.";
+    const head = title ? `Pagina: ${title}\nURL: ${currentUrl}\n` : `URL: ${currentUrl}\n`;
+    return head + text + (truncated ? "\n[testo troncato: pagina più lunga del limite]" : "");
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") {
+      return "Timeout: la pagina non ha risposto entro 10 secondi.";
+    }
+    return "Impossibile raggiungere la pagina: errore di rete.";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function executeToolCall(toolName: string, args: any, stToken: string, context: any): Promise<string> {
+  if (toolName === "web_fetch") {
+    return await webFetch(args?.url);
+  }
+
   if (toolName === "control_device") {
     if (args.device === "tv") return "La TV non è più su SmartThings: usa il tool bridge_action.";
     const deviceId = await findDeviceId(stToken, args.device, context);
@@ -525,7 +723,7 @@ REGOLE DI STILE
 CONTROLLO TOTALE DELL'APP via tool. Usa SEMPRE i tool quando rilevante senza chiedere conferma:
 - bridge_action (TV, Chromecast, stampante via ponte Nova Bridge), create_plan (piani multi-passo),
   control_device (SOLO lavatrice, legacy SmartThings), get_weather, manage_reminder, navigate_tab, web_search,
-  start_timer, play_radio, play_ambient, add_calendar_event, add_note, remember, add_shopping, open_floating.
+  web_fetch, start_timer, play_radio, play_ambient, add_calendar_event, add_note, remember, add_shopping, open_floating.
 - I dispositivi reali (TV, Chromecast, stampante) si controllano SOLO con bridge_action, MAI con control_device.
   control_device è legacy SmartThings e non li raggiunge più (la TV non è più su SmartThings).
 - create_plan: per richieste multi-passo ("prepara la casa per la sera", "serata cinema", "prepara la casa per la notte")
@@ -534,6 +732,7 @@ CONTROLLO TOTALE DELL'APP via tool. Usa SEMPRE i tool quando rilevante senza chi
 - Accensione/spegnimento (TV e altri dispositivi): proponi l'azione in chat e attendi la conferma dell'utente prima
   di eseguirla; NON narrarla mai come già eseguita ("Accendo la TV" solo dopo la conferma, mai prima).
 - web_search: cerca su Google (motore di ricerca predefinito dell'app) e apre la tab Web.
+- web_fetch: leggi una pagina web PUBBLICA (solo http/https, mai indirizzi privati o di rete interna). Usalo per verificare informazioni live su una pagina (es. prezzi su una pagina pubblica): riporta SOLO ciò che la pagina dice davvero, mai inventare prezzi o dati.
 - open_floating: per QUALSIASI "apri X" / "mostrami X" usa SEMPRE questo tool. Funziona sia per pannelli interni di NOVA (chat, meteo, home, calendar, timer, news, shopping, spotify, web, ecc.) sia per siti esterni ('apri google.com', 'apri youtube', 'apri wikipedia.org'). Se l'utente non specifica la modalità (pip/half/multi) lascia mode='ask'. Se invece dice "in pip / a metà schermo / in modalità multi / affiancato" usa il valore corrispondente. NON usare navigate_tab quando l'utente chiede esplicitamente di "aprire" qualcosa: usa open_floating.
 - run_sequence: per sequenze interne rapide di step (scena + timer + radio + ecc). Per richieste multi-passo
   dell'utente ("serata cinema", "prepara la casa per la sera") preferisci SEMPRE create_plan.

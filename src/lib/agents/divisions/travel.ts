@@ -13,6 +13,10 @@ import {
   type Division,
   type OrgChart,
 } from '../orgChart';
+import { withCasaDivision } from './casa';
+import { withScuolaDivision } from './scuola';
+import { withFamigliaDivision } from './famiglia';
+import { withMediaDivision } from './media';
 
 export const CHIEF_TRAVEL: BotCard = {
   id: 'chief-travel',
@@ -54,6 +58,7 @@ export const FLIGHT_AGENT: BotCard = {
     'Ricordare preferenze di viaggio',
     'Applicare le regole minori under-16',
     'Avvisare su scadenze di prenotazione',
+    'Tenere d’occhio i viaggi salvati nella watchlist e avvisare se il prezzo verificato scende sotto la soglia; il controllo live dei prezzi passa da Thalia',
   ],
   cantDo: [
     'Non posso prenotare voli',
@@ -85,6 +90,7 @@ Cosa puoi fare:
 - Ricordare le preferenze di viaggio di Giuliano
 - Applicare le regole per i minori under 16 (vedi sotto)
 - Avvisare sulle scadenze di prenotazione
+- Tenere d'occhio i viaggi salvati nella watchlist: se il prezzo VERIFICATO scende a o sotto la soglia impostata da Giuliano, avvisare. Il controllo live dei prezzi NON lo faccio io: passa da Thalia, che verifica col browser fuori app; io uso solo prezzi già verificati e registrati con fonte e data
 
 Cosa NON puoi fare:
 - Non posso prenotare voli
@@ -112,6 +118,7 @@ export const HOTEL_AGENT: BotCard = {
     'Tenere traccia degli hotel salvati da Giuliano',
     'Confrontare opzioni che lui inserisce (prezzo, posizione, servizi)',
     'Ricordare preferenze (zona, budget, servizi)',
+    'Tenere d’occhio gli hotel salvati nella watchlist e avvisare se il prezzo verificato scende sotto la soglia; il controllo live dei prezzi passa da Thalia',
   ],
   cantDo: [
     'Non posso leggere prezzi live',
@@ -127,6 +134,7 @@ Cosa puoi fare:
 - Tenere traccia degli hotel salvati da Giuliano
 - Confrontare le opzioni che lui inserisce (prezzo, posizione, servizi)
 - Ricordare le sue preferenze (zona, budget, servizi)
+- Tenere d'occhio gli hotel salvati nella watchlist: se il prezzo VERIFICATO scende a o sotto la soglia impostata da Giuliano, avvisare. Il controllo live dei prezzi NON lo faccio io: passa da Thalia, che verifica col browser fuori app; confronto solo prezzi già verificati e registrati con fonte e data
 
 Cosa NON puoi fare (limiti onesti — l'app non ha browser né connettori hotel):
 - Non posso leggere prezzi live
@@ -146,10 +154,11 @@ export const TRAVEL_DIVISION: Division = {
 };
 
 /**
- * Chart con la Divisione A registrata: parte da createOrgChart(), aggiunge
- * la divisione travel e i suoi 3 bot (chief + flight + hotel) via
- * addBotToChart. La divisione va aggiunta prima dei bot, perché
- * addBotToChart ignora i bot la cui divisione non esiste.
+ * Chart con la Divisione A registrata (e la Divisione B Casa): parte da
+ * createOrgChart(), aggiunge la divisione travel e i suoi 3 bot (chief +
+ * flight + hotel) via addBotToChart, poi la divisione casa con Casa Agent.
+ * La divisione va aggiunta prima dei bot, perché addBotToChart ignora i bot
+ * la cui divisione non esiste.
  */
 export function seedOrgChart(): OrgChart {
   const base = createOrgChart();
@@ -160,8 +169,15 @@ export function seedOrgChart(): OrgChart {
     ...base,
     divisions: [...base.divisions, { ...TRAVEL_DIVISION, botIds: [] }],
   };
-  return [CHIEF_TRAVEL, FLIGHT_AGENT, HOTEL_AGENT].reduce(
+  const withTravelBots = [CHIEF_TRAVEL, FLIGHT_AGENT, HOTEL_AGENT].reduce(
     (chart, bot) => addBotToChart(chart, bot),
     withTravel,
+  );
+  // Divisione B Casa (vedi divisions/casa.ts): a seeding completato la
+  // divisione è identica a CASA_DIVISION.
+  // Divisioni C Scuola, D Famiglia, E Media: stesso pattern, concatenate
+  // sopra Casa (vedi divisions/scuola.ts, famiglia.ts, media.ts).
+  return withMediaDivision(
+    withFamigliaDivision(withScuolaDivision(withCasaDivision(withTravelBots))),
   );
 }

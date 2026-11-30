@@ -341,7 +341,7 @@ export function isBridgeTvOnline(tv: BridgeDevice | null): boolean {
 /** Nota in italiano sullo stato live di un dispositivo. */
 export function bridgeLiveNote(device: BridgeDevice): string | null {
   if (device.pending || !device.ip) {
-    return 'Spenta o fuori rete — accendila e premi Aggiorna.';
+    return 'Spenta o fuori rete — premi Accensione per svegliarla (Wake-on-LAN) o accendila e premi Aggiorna.';
   }
   if (device.live && device.live.online === false) {
     if (device.live.error) return device.live.error;

@@ -100,3 +100,63 @@ describe('BotBar', () => {
     expect(avatar.className).not.toMatch(/bg-#[0-9a-fA-F]+/);
   });
 });
+
+describe('BotBar — eliminazione bot creati', () => {
+  const CUSTOM = botCard({ id: 'meteo-bot', name: 'Meteo Bot', icon: { name: 'bot', color: '#64748B' } });
+  const ALL = [...BOTS, CUSTOM];
+
+  it('senza onDeleteBot non c’è nessuna ×', () => {
+    render(<BotBar bots={ALL} onSelect={vi.fn()} deletableBotIds={new Set(['meteo-bot'])} />);
+    expect(screen.queryByRole('button', { name: /Elimina bot/ })).toBeNull();
+  });
+
+  it('la × c’è solo per i bot eliminabili, mai per Thalia e i bot di default', () => {
+    render(
+      <BotBar
+        bots={ALL}
+        onSelect={vi.fn()}
+        deletableBotIds={new Set(['meteo-bot'])}
+        onDeleteBot={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Elimina bot Meteo Bot' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Elimina bot Thalia' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Elimina bot Flight Agent' })).toBeNull();
+  });
+
+  it('primo tap arma la conferma, secondo tap chiama onDeleteBot con quel bot', () => {
+    const onDeleteBot = vi.fn();
+    render(
+      <BotBar
+        bots={ALL}
+        onSelect={vi.fn()}
+        deletableBotIds={new Set(['meteo-bot'])}
+        onDeleteBot={onDeleteBot}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Elimina bot Meteo Bot' }));
+    expect(onDeleteBot).not.toHaveBeenCalled();
+    // Ora la × è diventata la conferma: secondo tap elimina davvero.
+    fireEvent.click(screen.getByRole('button', { name: 'Conferma eliminazione di Meteo Bot' }));
+    expect(onDeleteBot).toHaveBeenCalledTimes(1);
+    expect(onDeleteBot).toHaveBeenCalledWith(CUSTOM);
+  });
+
+  it('tap sul bot disarma la conferma armata', () => {
+    const onDeleteBot = vi.fn();
+    render(
+      <BotBar
+        bots={ALL}
+        onSelect={vi.fn()}
+        deletableBotIds={new Set(['meteo-bot'])}
+        onDeleteBot={onDeleteBot}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Elimina bot Meteo Bot' }));
+    expect(screen.getByRole('button', { name: 'Conferma eliminazione di Meteo Bot' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Meteo Bot' }));
+    expect(screen.queryByRole('button', { name: 'Conferma eliminazione di Meteo Bot' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Elimina bot Meteo Bot' })).toBeTruthy();
+    expect(onDeleteBot).not.toHaveBeenCalled();
+  });
+});

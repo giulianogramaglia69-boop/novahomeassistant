@@ -88,11 +88,23 @@ export function parseMention(text: string): string | null {
  * due o più chief) ritorna null = ambiguo.
  * Tutti i bot del chart partecipano, Einstein incluso; il chief of staff
  * (Thalia) non è una card e non partecipa.
+ *
+ * I nomi dei bot (e "Thalia") NON contano nel punteggio canDo: sono
+ * indirizzi, non argomenti. Senza questa esclusione un saluto a Thalia
+ * ("Ciao Thalia, sei online?") darebbe +1 a ogni bot che la cita nella
+ * scheda ("passa da Thalia") e finirebbe al bot sbagliato (bug live del
+ * 30 nov 2026: risposta firmata Flight Agent).
  */
 export function classify(text: string, chart: OrgChart): BotCard | null {
   const normalized = normalizeText(text);
   if (!normalized) return null;
   const tokens = new Set(normalized.split(' '));
+
+  const nameTokens = new Set<string>();
+  for (const bot of chart.bots) {
+    for (const t of normalizeText(bot.name).split(' ')) nameTokens.add(t);
+  }
+  nameTokens.add('thalia');
 
   let bestScore = 0;
   let best: BotCard[] = [];
@@ -102,7 +114,12 @@ export function classify(text: string, chart: OrgChart): BotCard | null {
       const kw = normalizeText(keyword);
       if (!kw) continue;
       if (kw.includes(' ')) {
-        if (normalized.includes(kw)) score += 2;
+        // Frase multi-parola: match se TUTTI i token sono presenti, anche
+        // non adiacenti ("crea un nuovo bot" matcha "crea bot"). A
+        // sottostringa, "crea un nuovo bot per la musica" non matchava
+        // "crea bot" e finiva a Musica Agent invece che a Einstein.
+        const kwTokens = kw.split(' ');
+        if (kwTokens.every((t) => tokens.has(t))) score += 2;
       } else if (tokens.has(kw)) {
         score += 2;
       }
@@ -112,6 +129,7 @@ export function classify(text: string, chart: OrgChart): BotCard | null {
       for (const w of significantWords(entry)) canDoWords.add(w);
     }
     for (const w of canDoWords) {
+      if (nameTokens.has(w)) continue;
       if (tokens.has(w)) score += 1;
     }
     if (score > bestScore) {
