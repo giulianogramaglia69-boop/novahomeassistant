@@ -110,14 +110,14 @@ const NotesPanel = ({ notes, onAdd, onRemove, onEdit }: Props) => {
                     {onEdit && (
                       <button
                         onClick={() => startEdit(n)}
-                        className="text-[0.65rem] text-muted-foreground hover:text-primary transition-colors font-syne font-semibold"
+                        className="min-h-[44px] px-2 -my-2 flex items-center text-[0.65rem] text-muted-foreground hover:text-primary transition-colors font-syne font-semibold"
                       >
                         ✏️ Modifica
                       </button>
                     )}
                     <button
                       onClick={() => onRemove(n.id)}
-                      className="text-[0.65rem] text-muted-foreground hover:text-destructive transition-colors font-syne font-semibold"
+                      className="min-h-[44px] px-2 -my-2 flex items-center text-[0.65rem] text-muted-foreground hover:text-destructive transition-colors font-syne font-semibold"
                     >
                       🗑️ Elimina
                     </button>

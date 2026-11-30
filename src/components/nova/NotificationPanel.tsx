@@ -37,11 +37,11 @@ const NotificationPanel = ({ notifications, onMarkRead, onClearAll, onClose }: P
         <span className="font-syne text-[0.75rem] font-bold tracking-[0.1em] uppercase">🔔 Notifiche</span>
         <div className="flex gap-2">
           {notifications.length > 0 && (
-            <button onClick={onClearAll} className="text-[0.6rem] text-muted-foreground hover:text-destructive font-syne font-semibold">
+            <button onClick={onClearAll} className="min-h-[44px] px-2 flex items-center text-[0.6rem] text-muted-foreground hover:text-destructive font-syne font-semibold">
               Cancella tutto
             </button>
           )}
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground text-lg leading-none">×</button>
+          <button onClick={onClose} className="w-11 h-11 flex items-center justify-center text-muted-foreground hover:text-foreground text-lg leading-none shrink-0">×</button>
         </div>
       </div>
       <div className="flex-1 overflow-y-auto scrollbar-thin">

@@ -49,7 +49,7 @@ const DesktopMode = ({ chat, renderPanel, onExit }: Props) => {
       zTop.current += 1;
       if (ex) return ws.map(w => w.id === ex.id ? { ...w, z: zTop.current, min: false } : w);
       const n = ws.length;
-      return [...ws, { id: crypto.randomUUID(), tab, x: 40 + n * 28, y: 30 + n * 28, w: 560, h: 420, z: zTop.current, min: false }];
+      return [...ws, { id: crypto.randomUUID(), tab, x: 40 + n * 28, y: 30 + n * 28, w: Math.min(560, window.innerWidth - 16), h: Math.min(420, window.innerHeight - 120), z: zTop.current, min: false }];
     });
   }, []);
 
@@ -89,9 +89,9 @@ const DesktopMode = ({ chat, renderPanel, onExit }: Props) => {
   const title = (t: TabId) => APPS.find(a => a.tab === t);
 
   return (
-    <div className="fixed inset-0 z-[80] flex bg-background">
-      {/* Copilot */}
-      <aside className="w-[34%] min-w-[320px] flex flex-col border-r border-primary/25 bg-background/90 backdrop-blur-xl">
+    <div className="fixed inset-0 z-[80] flex flex-col sm:flex-row bg-background">
+      {/* Copilot — su telefono sopra, a tutta larghezza; da sm in su a sinistra */}
+      <aside className="w-full sm:w-[34%] sm:min-w-[320px] max-h-[48%] sm:max-h-none flex flex-col border-b sm:border-b-0 sm:border-r border-primary/25 bg-background/90 backdrop-blur-xl shrink-0">
         <div className="flex items-center justify-between px-4 py-3 border-b border-primary/20 shrink-0">
           <div>
             <div className="font-syne font-extrabold tracking-[0.18em] text-primary text-sm">NOVA COPILOT</div>
@@ -117,7 +117,7 @@ const DesktopMode = ({ chat, renderPanel, onExit }: Props) => {
       </aside>
 
       {/* Desktop */}
-      <section className="flex-1 flex flex-col min-w-0">
+      <section className="flex-1 flex flex-col min-w-0 min-h-0">
         <div ref={deskRef} className="relative flex-1 overflow-hidden">
           <div className="absolute inset-0 p-5 grid grid-flow-col grid-rows-[repeat(auto-fill,88px)] auto-cols-[84px] gap-2 content-start">
             {APPS.map(a => (
@@ -147,7 +147,7 @@ const DesktopMode = ({ chat, renderPanel, onExit }: Props) => {
           ))}
         </div>
         {/* Taskbar */}
-        <div className="h-11 shrink-0 flex items-center gap-2 px-3 border-t border-primary/20 bg-background/80 backdrop-blur-xl">
+        <div className="h-11 shrink-0 flex items-center gap-2 px-3 border-t border-primary/20 bg-background/80 backdrop-blur-xl overflow-x-auto scrollbar-none">
           <span className="font-syne font-extrabold text-primary text-xs tracking-[0.2em] mr-2">NOVA OS</span>
           {wins.map(w => (
             <button key={w.id} onClick={() => { setWins(ws => ws.map(x => x.id === w.id ? { ...x, min: false } : x)); focus(w.id); }}

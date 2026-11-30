@@ -98,15 +98,17 @@ const MeteoPanel = ({ weather, loading }: Props) => {
         <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-accent/5" />
         <div className="absolute top-0 right-0 w-40 h-40 bg-gradient-radial from-accent/10 to-transparent rounded-full -translate-y-10 translate-x-10" />
 
-        <div className="relative flex items-start justify-between">
-          <div className="flex-1">
-            <div className="font-syne text-[0.6rem] font-bold tracking-[0.25em] text-primary uppercase">{weather.city}</div>
-            <div className="font-syne text-[4.5rem] font-extrabold leading-none mt-1 bg-gradient-to-br from-foreground via-foreground to-accent/70 bg-clip-text text-transparent">
+        <div className="relative flex items-start justify-between gap-2">
+          <div className="flex-1 min-w-0">
+            <div className="font-syne text-[0.6rem] font-bold tracking-[0.25em] text-primary uppercase truncate">{weather.city}</div>
+            <div className="font-syne text-[3.5rem] sm:text-[4.5rem] font-extrabold leading-none mt-1 bg-gradient-to-br from-foreground via-foreground to-accent/70 bg-clip-text text-transparent">
               {weather.temperature}°
             </div>
-            <div className="text-[0.85rem] text-muted-foreground mt-1 capitalize">{weather.description}</div>
+            <div className="text-[0.85rem] text-muted-foreground mt-1 capitalize break-words">{weather.description}</div>
           </div>
-          <WeatherAnimatedIcon type={animType} size="lg" />
+          <div className="shrink-0">
+            <WeatherAnimatedIcon type={animType} size="lg" />
+          </div>
         </div>
       </div>
 

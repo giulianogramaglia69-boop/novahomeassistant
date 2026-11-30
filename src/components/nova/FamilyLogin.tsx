@@ -31,7 +31,7 @@ const FamilyLogin = () => {
   };
 
   return (
-    <div className="relative flex flex-col items-center justify-center h-dvh bg-background select-none overflow-hidden">
+    <div className="relative flex flex-col items-center justify-center h-dvh bg-background select-none overflow-hidden px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Orbital rings */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <div
@@ -63,7 +63,7 @@ const FamilyLogin = () => {
 
       <form
         onSubmit={submit}
-        className="hud-frame flex flex-col gap-4 w-[300px] p-5 rounded-2xl bg-card/40 backdrop-blur-md border border-border"
+        className="hud-frame flex flex-col gap-4 w-[min(300px,calc(100vw-2rem))] p-5 rounded-2xl bg-card/40 backdrop-blur-md border border-border"
       >
         <div className="flex flex-col gap-2">
           <Label htmlFor="nova-email" className="text-xs tracking-widest uppercase text-muted-foreground">Email</Label>

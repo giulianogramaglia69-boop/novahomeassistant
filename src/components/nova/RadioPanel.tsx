@@ -57,7 +57,7 @@ const RadioPanel = ({ stations, playing, loading, volume, onToggle, onVolumeChan
             </div>
             <button
               onClick={() => onToggle(currentStation.id)}
-              className="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-[1.1rem] shadow-[0_0_15px_hsl(var(--primary)/0.4)] hover:shadow-[0_0_25px_hsl(var(--primary)/0.6)] transition-all"
+              className="w-11 h-11 shrink-0 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-[1.1rem] shadow-[0_0_15px_hsl(var(--primary)/0.4)] hover:shadow-[0_0_25px_hsl(var(--primary)/0.6)] transition-all"
             >
               ⏸
             </button>
@@ -72,7 +72,7 @@ const RadioPanel = ({ stations, playing, loading, volume, onToggle, onVolumeChan
               max={100}
               value={Math.round(volume * 100)}
               onChange={e => onVolumeChange(Number(e.target.value) / 100)}
-              className="flex-1 h-[3px] rounded-sm bg-secondary appearance-none outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:shadow-[0_0_8px_hsl(215_100%_61%/0.5)]"
+              className="flex-1 h-6 rounded-sm bg-secondary appearance-none outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:shadow-[0_0_8px_hsl(215_100%_61%/0.5)]"
             />
             <span className="text-[0.65rem] text-muted-foreground">🔊</span>
           </div>
@@ -104,16 +104,16 @@ const RadioPanel = ({ stations, playing, loading, volume, onToggle, onVolumeChan
                   }}
                 />
               )}
-              <div className="relative flex items-center gap-3 flex-1">
+              <div className="relative flex items-center gap-3 flex-1 min-w-0">
                 <div
-                  className={`w-10 h-10 rounded-[10px] flex items-center justify-center text-[1.15rem] transition-all ${
+                  className={`w-10 h-10 rounded-[10px] flex items-center justify-center text-[1.15rem] transition-all shrink-0 ${
                     isPlaying ? 'bg-primary/20' : 'bg-secondary'
                   }`}
                 >
                   {station.icon}
                 </div>
-                <div className="flex-1">
-                  <div className="font-syne text-[0.78rem] font-semibold">{station.name}</div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-syne text-[0.78rem] font-semibold truncate">{station.name}</div>
                   <div className={`text-[0.58rem] mt-0.5 ${isPlaying ? 'text-primary' : 'text-muted-foreground'}`}>
                     {isPlaying ? '● In onda' : 'Tocca per ascoltare'}
                   </div>
@@ -124,7 +124,7 @@ const RadioPanel = ({ stations, playing, loading, volume, onToggle, onVolumeChan
                   </div>
                 )}
                 {!isPlaying && (
-                  <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-[0.85rem] text-muted-foreground">
+                  <div className="w-11 h-11 shrink-0 rounded-full bg-secondary flex items-center justify-center text-[0.85rem] text-muted-foreground">
                     ▶
                   </div>
                 )}

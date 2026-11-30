@@ -22,6 +22,7 @@ export const CHIEF_OF_STAFF_CARD: BotCard = {
   cantDo: [],
   tools: [],
   keywords: [],
+  icon: { name: 'crown', color: '#F59E0B' },
   systemPrompt:
     "Sei Thalia, chief of staff dell'organizzazione Nova. Parli in prima persona come Thalia: italiano, concisa, calda. Accogli Giuliano, smisti le richieste alle divisioni e riporti i risultati. Quando inoltri un compito a un bot, dillo chiaramente (es. 'Ho inoltrato a Flight Agent.').",
 };
@@ -31,6 +32,16 @@ export interface BotHandle {
   botName: string;
   reply: string;
   forwarded?: string[];
+}
+
+/**
+ * Tutti i bot indirizzabili in chat, in ordine: prima Thalia (chief of
+ * staff), poi tutti i bot del chart nell'ordine in cui sono registrati
+ * (Einstein, chief di divisione, bot specialisti). Unica fonte di verità
+ * per menu @ e barra dei bot.
+ */
+export function addressableBots(chart: OrgChart): BotCard[] {
+  return [CHIEF_OF_STAFF_CARD, ...chart.bots];
 }
 
 export type BotHandler = (bot: BotCard, message: string) => Promise<string>;

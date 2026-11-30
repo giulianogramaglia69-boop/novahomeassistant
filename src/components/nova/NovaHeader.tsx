@@ -42,8 +42,8 @@ const NovaHeader = ({ ttsEnabled, ttsSpeaking, onTtsToggle, onTtsStop, profile, 
 
   return (
     <>
-      <header className="relative z-10 flex items-center justify-between px-5 pt-[18px] pb-[14px] border-b border-border bg-background/80 backdrop-blur-[20px] shrink-0">
-        <div className="flex items-center gap-2.5">
+      <header className="relative z-10 flex items-center justify-between gap-2 px-3 sm:px-5 pt-[max(18px,env(safe-area-inset-top))] pb-[14px] border-b border-border bg-background/80 backdrop-blur-[20px] shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           <div
             className="w-[34px] h-[34px] rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center shrink-0"
             style={{ animation: 'pulse-orb 3s ease-in-out infinite' }}
@@ -52,31 +52,31 @@ const NovaHeader = ({ ttsEnabled, ttsSpeaking, onTtsToggle, onTtsStop, profile, 
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
             </svg>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="font-syne font-extrabold text-[1.2rem] tracking-[0.12em] bg-gradient-to-r from-foreground to-accent bg-clip-text text-transparent">
               NOVA
             </div>
-            <div className="text-[0.58rem] text-muted-foreground tracking-[0.1em] -mt-1">HOME ASSISTANT</div>
+            <div className="text-[0.58rem] text-muted-foreground tracking-[0.1em] -mt-1 whitespace-nowrap">HOME ASSISTANT</div>
           </div>
         </div>
-        <div className="flex gap-2 items-center">
-          <span className="text-[0.6rem] text-muted-foreground font-mono mr-1">{profile.emoji} {profile.name}</span>
+        <div className="flex gap-1.5 sm:gap-2 items-center min-w-0">
+          <span className="hidden min-[400px]:inline text-[0.6rem] text-muted-foreground font-mono mr-1 truncate min-w-0">{profile.emoji} {profile.name}</span>
 
           {/* Voice state badge */}
           <div
-            className={`flex items-center gap-1 px-2 py-1 rounded-full border text-[0.55rem] font-mono font-bold tracking-[0.12em] ${v.cls}`}
+            className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-full border text-[0.55rem] font-mono font-bold tracking-[0.12em] ${v.cls}`}
             title={`Voce: ${v.text}${voiceAlwaysOn ? ' · sempre attiva' : ''}`}
           >
             <span className="w-1.5 h-1.5 rounded-full bg-current" style={{ animation: voiceState !== 'idle' ? 'blink 1.2s infinite' : undefined }} />
             {v.text}
           </div>
           
-          <button onClick={toggleFs} title="Schermo intero" className="w-8 h-8 rounded-full flex items-center justify-center text-[0.85rem] border border-border bg-secondary transition-all active:scale-90 hover:border-primary/30">⛶</button>
-          {onDesktop && <button onClick={onDesktop} title="Desktop Mode" className="w-8 h-8 rounded-full flex items-center justify-center text-[0.85rem] border border-border bg-secondary transition-all active:scale-90 hover:border-primary/30">🖥️</button>}
-          {onMirror && <button onClick={onMirror} title="Modalità specchio" className="w-8 h-8 rounded-full flex items-center justify-center text-[0.85rem] border border-border bg-secondary transition-all active:scale-90 hover:border-primary/30">🪞</button>}
+          <button onClick={toggleFs} title="Schermo intero" className="hidden sm:flex w-11 h-11 rounded-full items-center justify-center text-[0.85rem] border border-border bg-secondary transition-all active:scale-90 hover:border-primary/30">⛶</button>
+          {onDesktop && <button onClick={onDesktop} title="Desktop Mode" className="hidden sm:flex w-11 h-11 rounded-full items-center justify-center text-[0.85rem] border border-border bg-secondary transition-all active:scale-90 hover:border-primary/30">🖥️</button>}
+          {onMirror && <button onClick={onMirror} title="Modalità specchio" className="hidden sm:flex w-11 h-11 rounded-full items-center justify-center text-[0.85rem] border border-border bg-secondary transition-all active:scale-90 hover:border-primary/30">🪞</button>}
           <button
             onClick={onNightModeToggle}
-            className={`w-8 h-8 rounded-full flex items-center justify-center text-[0.85rem] border transition-all active:scale-90 hover:border-primary/30 ${
+            className={`w-11 h-11 rounded-full flex items-center justify-center text-[0.85rem] border transition-all active:scale-90 hover:border-primary/30 shrink-0 ${
               nightModeEnabled
                 ? 'bg-primary/15 border-primary/40 text-primary'
                 : 'border-border bg-secondary'
@@ -88,7 +88,7 @@ const NovaHeader = ({ ttsEnabled, ttsSpeaking, onTtsToggle, onTtsStop, profile, 
           {/* Notification bell */}
           <button
             onClick={() => setShowNotif(prev => !prev)}
-            className="relative w-8 h-8 rounded-full flex items-center justify-center text-[0.85rem] border border-border bg-secondary transition-all active:scale-90 hover:border-primary/30"
+            className="relative w-11 h-11 rounded-full flex items-center justify-center text-[0.85rem] border border-border bg-secondary transition-all active:scale-90 hover:border-primary/30 shrink-0"
           >
             🔔
             {unreadCount > 0 && (
@@ -101,7 +101,7 @@ const NovaHeader = ({ ttsEnabled, ttsSpeaking, onTtsToggle, onTtsStop, profile, 
           {ttsSpeaking && (
             <button
               onClick={onTtsStop}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-[0.85rem] bg-destructive/15 border border-destructive/30 text-destructive animate-pulse transition-all active:scale-90"
+              className="w-11 h-11 rounded-full flex items-center justify-center text-[0.85rem] bg-destructive/15 border border-destructive/30 text-destructive animate-pulse transition-all active:scale-90 shrink-0"
               title="Ferma lettura"
             >
               ⏹
@@ -109,7 +109,7 @@ const NovaHeader = ({ ttsEnabled, ttsSpeaking, onTtsToggle, onTtsStop, profile, 
           )}
           <button
             onClick={onTtsToggle}
-            className={`w-8 h-8 rounded-full flex items-center justify-center text-[0.85rem] border transition-all active:scale-90 ${
+            className={`w-11 h-11 rounded-full flex items-center justify-center text-[0.85rem] border transition-all active:scale-90 shrink-0 ${
               ttsEnabled
                 ? 'bg-accent/15 border-accent/30 text-accent'
                 : 'bg-secondary border-border text-muted-foreground'
@@ -118,7 +118,7 @@ const NovaHeader = ({ ttsEnabled, ttsSpeaking, onTtsToggle, onTtsStop, profile, 
           >
             🔊
           </button>
-          <div className="flex items-center gap-[5px] px-2.5 py-1 rounded-full text-[0.6rem] tracking-[0.08em] border border-accent/30 bg-accent/5 text-accent cursor-pointer">
+          <div className="hidden lg:flex items-center gap-[5px] px-2.5 py-1 rounded-full text-[0.6rem] tracking-[0.08em] border border-accent/30 bg-accent/5 text-accent cursor-pointer shrink-0">
             <span className="w-1.5 h-1.5 rounded-full bg-current" style={{ animation: 'blink 1.5s infinite' }} />
             AI ON
           </div>

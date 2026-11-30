@@ -59,7 +59,7 @@ const MirrorMode = ({ weather, events, onClose }: Props) => {
         ))}
       </div>
 
-      <button onClick={onClose} className="absolute top-6 right-1/2 translate-x-1/2 px-4 py-1.5 rounded-full border border-primary/40 bg-background/60 backdrop-blur text-primary font-mono text-xs tracking-wider">
+      <button onClick={onClose} className="absolute bottom-28 left-1/2 -translate-x-1/2 min-h-[44px] px-4 py-2 rounded-full border border-primary/40 bg-background/60 backdrop-blur text-primary font-mono text-xs tracking-wider">
         ✕ CHIUDI SPECCHIO
       </button>
     </div>

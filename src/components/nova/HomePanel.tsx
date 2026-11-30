@@ -45,22 +45,22 @@ const HomePanel = ({ bridge, profileName, reminders, shoppingItems, upcomingEven
 
       {/* ─── DISPOSITIVI REALI · PONTE NOVA ─── */}
       <div>
-        <div className="flex items-center justify-between mb-2">
-          <div className="font-syne text-[0.65rem] font-bold tracking-[0.2em] text-muted-foreground uppercase">
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+          <div className="font-syne text-[0.65rem] font-bold tracking-[0.2em] text-muted-foreground uppercase min-w-0 flex-1">
             Dispositivi reali · Ponte Nova
           </div>
-          <div className="flex gap-1.5">
+          <div className="flex gap-1.5 shrink-0">
             <button
               onClick={() => bridge.refresh()}
               disabled={bridge.loading}
-              className="px-2 py-1 rounded-lg border border-border bg-secondary text-[0.6rem] font-semibold text-foreground hover:border-primary/40 disabled:opacity-40 active:scale-95 transition-all"
+              className="min-h-[44px] px-3 py-2 rounded-lg border border-border bg-secondary text-[0.6rem] font-semibold text-foreground hover:border-primary/40 disabled:opacity-40 active:scale-95 transition-all"
             >
               ↻ Aggiorna
             </button>
             <button
               onClick={() => bridge.scan().catch(() => {})}
               disabled={bridge.loading}
-              className="px-2 py-1 rounded-lg border border-border bg-secondary text-[0.6rem] font-semibold text-foreground hover:border-primary/40 disabled:opacity-40 active:scale-95 transition-all"
+              className="min-h-[44px] px-3 py-2 rounded-lg border border-border bg-secondary text-[0.6rem] font-semibold text-foreground hover:border-primary/40 disabled:opacity-40 active:scale-95 transition-all"
             >
               Scansiona
             </button>
@@ -84,7 +84,7 @@ const HomePanel = ({ bridge, profileName, reminders, shoppingItems, upcomingEven
         )}
 
         {bridge.configured && !bridge.error && bridge.devices.length > 0 && (
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5">
             {bridge.devices.map(device => {
               const liveDown = device.live?.online === false;
               const note = bridgeLiveNote(device);
@@ -96,7 +96,7 @@ const HomePanel = ({ bridge, profileName, reminders, shoppingItems, upcomingEven
               return (
                 <div
                   key={device.id}
-                  className={`bg-card border rounded-[14px] p-3.5 relative overflow-hidden ${
+                  className={`bg-card border rounded-[14px] p-3.5 relative overflow-hidden min-w-0 ${
                     device.status === 'online' && !liveDown ? 'border-primary/35' : 'border-border'
                   }`}
                 >
@@ -118,8 +118,8 @@ const HomePanel = ({ bridge, profileName, reminders, shoppingItems, upcomingEven
                             : '○ Stato sconosciuto'}
                     </div>
                   </div>
-                  <div className="font-syne text-[0.75rem] font-semibold mb-0.5">{device.name}</div>
-                  <div className="text-[0.6rem] text-muted-foreground">
+                  <div className="font-syne text-[0.75rem] font-semibold mb-0.5 truncate">{device.name}</div>
+                  <div className="text-[0.6rem] text-muted-foreground break-all">
                     {bridgeTypeLabel(device.type)}
                     {device.ip ? ` · ${device.ip}` : ''}
                   </div>
@@ -127,10 +127,10 @@ const HomePanel = ({ bridge, profileName, reminders, shoppingItems, upcomingEven
                     <div className="text-[0.6rem] text-muted-foreground mt-0.5">{device.info.model}</div>
                   )}
                   {device.live?.app && (
-                    <div className="text-[0.6rem] text-accent mt-0.5">▶ {device.live.app}</div>
+                    <div className="text-[0.6rem] text-accent mt-0.5 truncate">{device.live.app ? `▶ ${device.live.app}` : ''}</div>
                   )}
                   {note && (
-                    <div className={`text-[0.6rem] mt-1.5 leading-snug ${liveDown ? 'text-destructive' : 'text-muted-foreground'}`}>
+                    <div className={`text-[0.6rem] mt-1.5 leading-snug break-words ${liveDown ? 'text-destructive' : 'text-muted-foreground'}`}>
                       {note}
                     </div>
                   )}
@@ -217,7 +217,7 @@ const BridgeActionBtn = ({
   <button
     onClick={onClick}
     disabled={disabled}
-    className="flex-1 px-2 py-1.5 rounded-lg border border-border bg-secondary text-[0.6rem] font-semibold text-foreground hover:border-primary/40 disabled:opacity-40 active:scale-95 transition-all"
+    className="flex-1 min-h-[44px] px-2 py-2 rounded-lg border border-border bg-secondary text-[0.6rem] font-semibold text-foreground hover:border-primary/40 disabled:opacity-40 active:scale-95 transition-all"
   >
     {label}
   </button>

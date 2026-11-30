@@ -22,7 +22,7 @@ const NewsPanel = ({ items, loading, error, onRefresh }: Props) => {
         <button
           onClick={onRefresh}
           disabled={loading}
-          className="px-3 py-1.5 border border-border rounded-lg bg-secondary text-foreground font-mono text-[0.65rem] cursor-pointer transition-all hover:border-primary hover:text-primary disabled:opacity-40"
+          className="min-h-[44px] px-3 py-2 border border-border rounded-lg bg-secondary text-foreground font-mono text-[0.65rem] cursor-pointer transition-all hover:border-primary hover:text-primary disabled:opacity-40"
         >
           {loading ? '...' : 'Aggiorna'}
         </button>

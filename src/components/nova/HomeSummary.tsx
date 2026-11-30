@@ -160,8 +160,8 @@ function SummaryCard({
   children: React.ReactNode;
   wide?: boolean;
 }) {
-  const cls = `bg-card border border-border rounded-[14px] p-3.5 text-left ${
-    wide ? 'col-span-2' : ''
+  const cls = `bg-card border border-border rounded-[14px] p-3.5 text-left min-w-0 ${
+    wide ? 'sm:col-span-2' : ''
   } ${onClick ? 'hover:border-primary/40 active:scale-[0.98] transition-all cursor-pointer' : ''}`;
   const body = (
     <>
@@ -214,7 +214,7 @@ export function HomeSummary({
           <CardHeader>Oggi</CardHeader>
           <ul className="space-y-0.5">
             {s.bannerIssues.map(issue => (
-              <li key={issue} className="text-[0.7rem] text-foreground leading-snug">
+              <li key={issue} className="text-[0.7rem] text-foreground leading-snug break-words">
                 • {issue}
               </li>
             ))}
@@ -223,7 +223,7 @@ export function HomeSummary({
       )}
 
       {/* ─── GRIGLIA RIASSUNTIVA ─── */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <SummaryCard title="Promemoria" onClick={go('reminders')}>
           <div className="text-[0.8rem] font-semibold text-foreground">
             {s.openReminders === 0
@@ -252,7 +252,7 @@ export function HomeSummary({
         <SummaryCard title="Prossimo evento" onClick={go('calendar')}>
           {s.nextEvent ? (
             <>
-              <div className="text-[0.8rem] font-semibold text-foreground leading-snug">
+              <div className="text-[0.8rem] font-semibold text-foreground leading-snug break-words">
                 {s.nextEvent.title}
               </div>
               <div className="text-[0.65rem] text-muted-foreground">

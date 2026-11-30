@@ -73,7 +73,7 @@ const PinLock = ({ onUnlock }: Props) => {
         </div>
         <h1 className="font-syne font-extrabold text-xl tracking-[0.15em] text-foreground mb-1">NOVA</h1>
         <p className="text-muted-foreground text-xs mb-8">Seleziona il tuo profilo</p>
-        <div className="flex flex-col gap-3 w-[260px]">
+        <div className="flex flex-col gap-3 w-[min(260px,calc(100vw-2rem))]">
           {availableProfiles.map(profile => (
             <button
               key={profile.name}
@@ -96,7 +96,7 @@ const PinLock = ({ onUnlock }: Props) => {
   }
 
   return (
-    <div className="relative flex flex-col items-center justify-center h-dvh bg-background select-none overflow-hidden">
+    <div className="relative flex flex-col items-center justify-center h-dvh bg-background select-none overflow-hidden px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Orbital rings */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <div
@@ -157,7 +157,7 @@ const PinLock = ({ onUnlock }: Props) => {
         autoFocus
       />
 
-      <div className="hud-frame grid grid-cols-3 gap-3 w-[260px] p-3 rounded-2xl bg-card/40 backdrop-blur-md border border-border">
+      <div className="hud-frame grid grid-cols-3 gap-3 w-[min(260px,calc(100vw-2rem))] p-3 rounded-2xl bg-card/40 backdrop-blur-md border border-border">
         {['1','2','3','4','5','6','7','8','9','','0','⌫'].map((key) => (
           <button
             key={key || 'empty'}

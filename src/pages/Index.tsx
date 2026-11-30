@@ -60,7 +60,7 @@ import { parseVoiceCommand, describeVoiceCommand, VoiceCommand } from '@/lib/voi
 import { parseRememberRequest } from '@/lib/profileMemory';
 import { seedOrgChart } from '@/lib/agents/divisions/travel';
 import { parseMention, classify, route } from '@/lib/agents/router';
-import { broadcast, CHIEF_OF_STAFF_CARD } from '@/lib/agents/orchestrator';
+import { broadcast, addressableBots, CHIEF_OF_STAFF_CARD } from '@/lib/agents/orchestrator';
 import { findBot, type BotCard } from '@/lib/agents/orgChart';
 import { filterActionsForBot } from '@/lib/agents/toolFilter';
 import { findBridgeTv, isBridgeTvOnline, BridgeError, type BridgeDevice } from '@/lib/bridge';
@@ -876,6 +876,7 @@ const Index = () => {
             voiceStatusText={voice.statusText}
             onVoiceStart={voice.startListening}
             onVoiceStop={voice.stopListening}
+            bots={addressableBots(orgChart)}
           />
         );
       case 'home':
@@ -998,7 +999,7 @@ const Index = () => {
   };
 
   return (
-    <div className="flex flex-col h-dvh relative z-[1]">
+    <div className="flex flex-col h-dvh w-full max-w-full min-w-0 relative z-[1]">
       <NovaHeader
         ttsEnabled={tts.enabled}
         ttsSpeaking={tts.speaking}
@@ -1017,12 +1018,12 @@ const Index = () => {
         onDesktop={() => setDesktop(true)}
       />
       <TabNav active={tab} onChange={setTab} />
-      <main className="flex-1 overflow-hidden flex flex-col">
+      <main className="flex-1 overflow-hidden flex flex-col min-w-0">
         {renderTab(tab)}
       </main>
 
       {voice.statusText && (
-        <div className="fixed bottom-0 left-0 right-0 z-50 px-4 pb-2 pointer-events-none">
+        <div className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-0 right-0 z-50 px-4 pb-2 pointer-events-none">
           <div className={`rounded-xl px-4 py-2.5 text-xs font-mono text-center backdrop-blur-lg border transition-all ${
             voice.state === 'listening' ? 'bg-primary/15 border-primary/30 text-primary' :
             voice.state === 'processing' ? 'bg-accent/15 border-accent/30 text-accent' :
@@ -1072,6 +1073,7 @@ const Index = () => {
               voiceStatusText={voice.statusText}
               onVoiceStart={voice.startListening}
               onVoiceStop={voice.stopListening}
+              bots={addressableBots(orgChart)}
             />
           }
         />

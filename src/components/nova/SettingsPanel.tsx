@@ -126,7 +126,7 @@ const SettingsPanel = ({
           </div>
           <button
             onClick={onLogout}
-            className="px-3.5 py-2 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive font-mono text-[0.65rem] font-semibold transition-all hover:bg-destructive/20 active:scale-95"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive font-mono text-[0.65rem] font-semibold transition-all hover:bg-destructive/20 active:scale-95"
           >
             Logout
           </button>
@@ -295,7 +295,7 @@ const SettingsPanel = ({
           <div>
             <div className="mb-2">
               <div className="text-[0.75rem] text-foreground">Ponte Nova — URL</div>
-              <div className="text-[0.6rem] text-muted-foreground mt-0.5">
+              <div className="text-[0.6rem] text-muted-foreground mt-0.5 break-all">
                 Sul tablet usa {BRIDGE_URL_HINTS.tablet} (funziona anche se l’app è in HTTPS).
                 In LAN: {BRIDGE_URL_HINTS.lan}. Da fuori casa serve l’URL https di Tailscale Serve.
               </div>
@@ -355,20 +355,20 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 );
 
 const ActionRow = ({ label, sub, action }: { label: string; sub: string; action: React.ReactNode }) => (
-  <div className="flex items-center justify-between">
-    <div>
+  <div className="flex items-center justify-between gap-3">
+    <div className="min-w-0 flex-1">
       <div className="text-[0.75rem] text-foreground">{label}</div>
-      <div className="text-[0.6rem] text-muted-foreground mt-0.5">{sub}</div>
+      <div className="text-[0.6rem] text-muted-foreground mt-0.5 break-words">{sub}</div>
     </div>
-    {action}
+    <div className="shrink-0">{action}</div>
   </div>
 );
 
 const ToggleRow = ({ label, sub, enabled, onToggle }: { label: string; sub: string; enabled: boolean; onToggle: () => void }) => (
-  <div className="flex items-center justify-between">
-    <div>
+  <div className="flex items-center justify-between gap-3">
+    <div className="min-w-0 flex-1">
       <div className="text-[0.75rem] text-foreground">{label}</div>
-      <div className="text-[0.6rem] text-muted-foreground mt-0.5">{sub}</div>
+      <div className="text-[0.6rem] text-muted-foreground mt-0.5 break-words">{sub}</div>
     </div>
     <button
       onClick={onToggle}
@@ -383,7 +383,7 @@ const Btn = ({ children, onClick, disabled, variant }: { children: React.ReactNo
   <button
     onClick={onClick}
     disabled={disabled}
-    className={`px-3 py-1.5 border rounded-lg font-mono text-[0.65rem] cursor-pointer transition-all active:scale-95 disabled:opacity-40 ${
+    className={`min-h-[44px] px-3 py-2 border rounded-lg font-mono text-[0.65rem] cursor-pointer transition-all active:scale-95 disabled:opacity-40 ${
       variant === 'danger'
         ? 'border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/20'
         : 'border-border bg-secondary text-foreground hover:border-primary hover:text-primary'

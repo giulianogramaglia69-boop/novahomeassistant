@@ -64,7 +64,7 @@ const MessagesPanel = ({ profile, messages, onSend, onMarkRead }: Props) => {
           const mine = m.from_profile === profile.name;
           return (
             <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[75%] px-3 py-2 rounded-2xl text-[0.8rem] ${
+              <div className={`max-w-[75%] min-w-0 break-words px-3 py-2 rounded-2xl text-[0.8rem] ${
                 mine ? 'bg-primary text-primary-foreground rounded-br-sm' : 'bg-card border border-border rounded-bl-sm'
               }`}>
                 <div>{m.content}</div>
@@ -78,12 +78,12 @@ const MessagesPanel = ({ profile, messages, onSend, onMarkRead }: Props) => {
         <div ref={endRef} />
       </div>
 
-      <div className="p-3 border-t border-border flex gap-2 shrink-0">
+      <div className="p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-border flex gap-2 shrink-0">
         <input value={input} onChange={e => setInput(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && send()}
           placeholder={`Scrivi a ${peer}…`}
-          className="flex-1 bg-secondary border border-border rounded-xl px-3 py-2 text-foreground text-[0.8rem] outline-none focus:border-primary/40" />
-        <button onClick={send} className="px-4 rounded-xl bg-primary text-primary-foreground font-syne text-xs font-bold active:scale-95">Invia</button>
+          className="flex-1 min-w-0 bg-secondary border border-border rounded-xl px-3 py-2 text-foreground text-base sm:text-[0.8rem] outline-none focus:border-primary/40" />
+        <button onClick={send} className="min-h-[44px] px-4 rounded-xl bg-primary text-primary-foreground font-syne text-xs font-bold active:scale-95 shrink-0">Invia</button>
       </div>
     </div>
   );

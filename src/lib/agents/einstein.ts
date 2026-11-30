@@ -189,6 +189,7 @@ export function createBot(
     cantDo: spec.cantDo.filter((v) => v?.trim()).map((v) => v.trim()),
     tools: [...spec.tools],
     keywords: spec.keywords.map((k) => k.trim()).filter(Boolean),
+    icon: { name: 'bot', color: '#64748B' },
     systemPrompt: buildSystemPrompt(spec, division.name),
   };
 

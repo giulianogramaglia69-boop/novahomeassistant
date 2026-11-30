@@ -34,7 +34,7 @@ const TabNav = ({ active, onChange }: Props) => (
         <button
           key={tab.id}
           onClick={() => onChange(tab.id)}
-          className={`relative shrink-0 px-3.5 py-3 font-syne text-[0.68rem] font-semibold tracking-[0.14em] transition-all flex items-center gap-1.5 ${
+          className={`relative shrink-0 px-3.5 py-3 min-h-[44px] font-syne text-[0.68rem] font-semibold tracking-[0.14em] transition-all flex items-center gap-1.5 ${
             isActive
               ? 'text-primary text-glow-soft'
               : 'text-muted-foreground hover:text-foreground'

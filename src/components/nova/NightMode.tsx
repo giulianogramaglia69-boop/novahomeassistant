@@ -81,7 +81,7 @@ const NightMode = ({ weather, notifications, unreadCount, greeting, onClose }: P
             <span className="font-syne text-[0.55rem] font-bold tracking-[0.2em] uppercase text-muted-foreground">Notifiche · {unreadCount} nuove</span>
             {recent.map(n => (
               <div key={n.id} className="flex items-center gap-3 bg-card/25 border border-border/40 rounded-xl px-4 py-2 text-left">
-                <span className="text-[0.68rem] font-semibold text-foreground truncate">{n.title}</span>
+                <span className="text-[0.68rem] font-semibold text-foreground truncate min-w-0">{n.title}</span>
                 <span className="text-[0.6rem] text-muted-foreground truncate flex-1">{n.body}</span>
               </div>
             ))}

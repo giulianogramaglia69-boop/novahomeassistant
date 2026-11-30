@@ -93,15 +93,15 @@ const DashboardPanel = ({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
 
 
         {/* Row 1: Greeting + Weather */}
-        <BentoCard className="col-span-1 min-h-[120px]">
+        <BentoCard className="min-h-[120px]">
           <GreetingClock compact profile={profile} />
         </BentoCard>
 
-        <BentoCard className="col-span-1 min-h-[120px]" onClick={() => onNavigate('meteo')}>
+        <BentoCard className="min-h-[120px]" onClick={() => onNavigate('meteo')}>
           {weather ? (
             <div className="flex flex-col items-center justify-center h-full gap-1">
               <span className="text-3xl">{weather.icon}</span>
@@ -117,7 +117,7 @@ const DashboardPanel = ({
         </BentoCard>
 
         {/* Row 2: SmartThings full width */}
-        <BentoCard className="col-span-2 min-h-[100px]" headerTitle="Dispositivi" headerIcon="🏠" onMore={() => onNavigate('home')}>
+        <BentoCard className="min-[420px]:col-span-2 min-h-[100px]" headerTitle="Dispositivi" headerIcon="🏠" onMore={() => onNavigate('home')}>
           {smartLoading ? (
             <div className="text-[0.65rem] text-muted-foreground animate-pulse">Caricamento...</div>
           ) : smartDevices.length === 0 ? (
@@ -135,7 +135,7 @@ const DashboardPanel = ({
                   }`}
                 >
                   <span className="text-2xl">{d.icon}</span>
-                  <span className={`text-[0.6rem] font-syne font-semibold text-center leading-tight ${d.on ? 'text-foreground' : 'text-muted-foreground'}`}>{d.label}</span>
+                  <span className={`text-[0.6rem] font-syne font-semibold text-center leading-tight break-words ${d.on ? 'text-foreground' : 'text-muted-foreground'}`}>{d.label}</span>
                   <span className={`w-2 h-2 rounded-full ${d.on ? 'bg-accent' : 'bg-muted-foreground/30'}`} />
                 </button>
               ))}
@@ -144,7 +144,7 @@ const DashboardPanel = ({
         </BentoCard>
 
         {/* Row 3: Events + Radio */}
-        <BentoCard className="col-span-1 min-h-[120px]" headerTitle="Prossimi eventi" headerIcon="📅" onMore={() => onNavigate('calendar')}>
+        <BentoCard className="min-h-[120px]" headerTitle="Prossimi eventi" headerIcon="📅" onMore={() => onNavigate('calendar')}>
           {upcomingEvents.length === 0 ? (
             <p className="text-[0.6rem] text-muted-foreground">Nessun evento</p>
           ) : (
@@ -159,7 +159,7 @@ const DashboardPanel = ({
           )}
         </BentoCard>
 
-        <BentoCard className="col-span-1 min-h-[120px]" headerTitle="Radio" headerIcon="📻" onMore={() => onNavigate('radio')}>
+        <BentoCard className="min-h-[120px]" headerTitle="Radio" headerIcon="📻" onMore={() => onNavigate('radio')}>
           <div className="flex flex-col gap-1.5">
             {stations.map(s => {
               const isPlaying = playing === s.id;
@@ -192,7 +192,7 @@ const DashboardPanel = ({
         </BentoCard>
 
         {/* Row 4: Mic + Notes */}
-        <BentoCard className="col-span-1 min-h-[120px] flex items-center justify-center">
+        <BentoCard className="min-h-[120px] flex items-center justify-center">
           <button
             onClick={voiceState === 'listening' ? onVoiceStop : onVoiceStart}
             className={`w-16 h-16 rounded-full flex items-center justify-center transition-all active:scale-90 ${
@@ -213,7 +213,7 @@ const DashboardPanel = ({
           </span>
         </BentoCard>
 
-        <BentoCard className="col-span-1 min-h-[120px]" headerTitle="Note" headerIcon="📝" onMore={() => onNavigate('reminders')}>
+        <BentoCard className="min-h-[120px]" headerTitle="Note" headerIcon="📝" onMore={() => onNavigate('reminders')}>
           <div className="flex flex-col gap-1 mb-2">
             {notes.length === 0 ? (
               <p className="text-[0.6rem] text-muted-foreground">Nessuna nota</p>
@@ -232,12 +232,12 @@ const DashboardPanel = ({
               placeholder="Nota..."
               className="flex-1 bg-secondary border border-border rounded-lg px-2 py-1.5 text-foreground font-mono text-[0.65rem] outline-none focus:border-primary/40 placeholder:text-muted-foreground min-w-0"
             />
-            <button onClick={handleAddNote} className="w-7 h-7 rounded-lg bg-gradient-to-br from-primary to-accent flex items-center justify-center shrink-0 text-primary-foreground text-sm active:scale-95">+</button>
+            <button onClick={handleAddNote} className="w-11 h-11 rounded-lg bg-gradient-to-br from-primary to-accent flex items-center justify-center shrink-0 text-primary-foreground text-sm active:scale-95">+</button>
           </div>
         </BentoCard>
 
         {/* Row 5: Timer + Ambient */}
-        <BentoCard className="col-span-1 min-h-[120px]" headerTitle="Timer" headerIcon="⏱️" onMore={onTimerNavigate}>
+        <BentoCard className="min-h-[120px]" headerTitle="Timer" headerIcon="⏱️" onMore={onTimerNavigate}>
           {activeTimer ? (() => {
             const m = Math.floor(activeTimer.remainingSeconds / 60);
             const s = activeTimer.remainingSeconds % 60;
@@ -250,7 +250,7 @@ const DashboardPanel = ({
                 {!activeTimer.done && (
                   <button
                     onClick={() => activeTimer.running ? onTimerPause(activeTimer.id) : onTimerStart(activeTimer.id)}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-90 ${
+                    className={`w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-90 ${
                       activeTimer.running ? 'bg-destructive/15 text-destructive' : 'bg-primary/15 text-primary'
                     }`}
                   >
@@ -265,7 +265,7 @@ const DashboardPanel = ({
           )}
         </BentoCard>
 
-        <BentoCard className="col-span-1 min-h-[120px]" headerTitle="Ambiente" headerIcon="🎵" onMore={() => onNavigate('ambiente')}>
+        <BentoCard className="min-h-[120px]" headerTitle="Ambiente" headerIcon="🎵" onMore={() => onNavigate('ambiente')}>
           <div className="flex flex-col gap-1.5">
             {ambientSounds.map(s => {
               const isActive = ambientPlaying === s.id;
@@ -288,7 +288,7 @@ const DashboardPanel = ({
 
         {/* Row 6: News full width */}
         {newsItems.length > 0 && (
-          <BentoCard className="col-span-2 min-h-[90px] overflow-hidden" headerTitle="News" headerIcon="📰" onMore={() => onNavigate('news')}>
+          <BentoCard className="min-[420px]:col-span-2 min-h-[90px] overflow-hidden" headerTitle="News" headerIcon="📰" onMore={() => onNavigate('news')}>
             <div className="relative">
               <div key={newsIndex} className="flex flex-col gap-1" style={{ animation: 'newsSlide 0.4s ease-out' }}>
                 <div className="flex items-center gap-2">
@@ -313,7 +313,7 @@ const DashboardPanel = ({
           </BentoCard>
         )}
         {newsLoading && newsItems.length === 0 && (
-          <BentoCard className="col-span-2 min-h-[90px]">
+          <BentoCard className="min-[420px]:col-span-2 min-h-[90px]">
             <div className="animate-pulse">
               <div className="h-2 bg-secondary rounded w-16 mb-2" />
               <div className="h-3 bg-secondary rounded w-3/4 mb-1.5" />
@@ -348,7 +348,7 @@ const BentoCard = ({ children, className = '', headerTitle, headerIcon, onMore, 
           <span className="font-syne text-[0.65rem] font-bold tracking-[0.14em] uppercase gradient-text">{headerTitle}</span>
         </div>
         {onMore && (
-          <button onClick={(e) => { e.stopPropagation(); onMore(); }} className="text-[0.55rem] text-primary font-syne font-semibold tracking-[0.18em] hover:text-glow-soft transition-all">
+          <button onClick={(e) => { e.stopPropagation(); onMore(); }} className="min-h-[44px] px-2 -my-2 flex items-center text-[0.55rem] text-primary font-syne font-semibold tracking-[0.18em] hover:text-glow-soft transition-all">
             APRI →
           </button>
         )}

@@ -37,7 +37,7 @@ const ShoppingPanel = ({ items, onAdd, onToggle, onRemove, onClearDone }: Props)
       </div>
 
       <div className="bg-card border border-border rounded-2xl p-3 mb-4 space-y-2">
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           <input value={item} onChange={e => setItem(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()}
             placeholder="Articolo…" className="flex-1 bg-secondary border border-border rounded-lg px-3 py-2 text-[0.8rem] outline-none focus:border-primary/40" />
           <button
@@ -45,7 +45,7 @@ const ShoppingPanel = ({ items, onAdd, onToggle, onRemove, onClearDone }: Props)
             disabled={!speech.supported}
             title={speech.supported ? 'Detta con la voce' : 'Riconoscimento vocale non supportato da questo browser'}
             onClick={() => (speech.listening ? speech.stop() : speech.start(setItem))}
-            className={`shrink-0 rounded-lg px-3 py-2 text-xs font-mono font-bold border active:scale-95 disabled:opacity-40 ${
+            className={`shrink-0 min-h-[44px] rounded-lg px-3 py-2 text-xs font-mono font-bold border active:scale-95 disabled:opacity-40 ${
               speech.listening
                 ? 'bg-destructive/20 border-destructive/60 text-destructive'
                 : 'bg-primary/15 border-primary/40 text-primary'
@@ -62,7 +62,7 @@ const ShoppingPanel = ({ items, onAdd, onToggle, onRemove, onClearDone }: Props)
             className="flex-1 bg-secondary border border-border rounded-lg px-2 py-2 text-[0.75rem] outline-none">
             {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
-          <button onClick={add} className="px-4 rounded-lg bg-primary text-primary-foreground font-syne text-xs font-bold active:scale-95">Aggiungi</button>
+          <button onClick={add} className="min-h-[44px] px-4 rounded-lg bg-primary text-primary-foreground font-syne text-xs font-bold active:scale-95">Aggiungi</button>
         </div>
       </div>
 
@@ -76,10 +76,13 @@ const ShoppingPanel = ({ items, onAdd, onToggle, onRemove, onClearDone }: Props)
               {g.items.map(it => (
                 <div key={it.id} className="flex items-center gap-3 px-3 py-2.5">
                   <button onClick={() => onToggle(it.id, it.done)}
-                    className={`w-5 h-5 rounded border-2 flex items-center justify-center text-[0.6rem] ${
+                    className="w-11 h-11 -my-2 flex items-center justify-center shrink-0"
+                    aria-label={it.done ? 'Segna da comprare' : 'Segna come fatto'}>
+                    <span className={`w-5 h-5 rounded border-2 flex items-center justify-center text-[0.6rem] ${
                       it.done ? 'bg-accent border-accent text-accent-foreground' : 'border-muted-foreground'
                     }`}>
-                    {it.done && '✓'}
+                      {it.done && '✓'}
+                    </span>
                   </button>
                   <div className="flex-1 min-w-0">
                     <div className={`text-[0.85rem] ${it.done ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
@@ -87,7 +90,7 @@ const ShoppingPanel = ({ items, onAdd, onToggle, onRemove, onClearDone }: Props)
                     </div>
                     <div className="text-[0.55rem] text-muted-foreground">da {it.added_by}</div>
                   </div>
-                  <button onClick={() => onRemove(it.id)} className="text-destructive/70 hover:text-destructive text-sm">✕</button>
+                  <button onClick={() => onRemove(it.id)} className="w-11 h-11 -my-2 flex items-center justify-center shrink-0 text-destructive/70 hover:text-destructive text-sm">✕</button>
                 </div>
               ))}
             </div>

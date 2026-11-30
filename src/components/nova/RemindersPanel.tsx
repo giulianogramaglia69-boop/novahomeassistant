@@ -29,7 +29,7 @@ const RemindersPanel = ({ reminders, onAdd, onToggle, onRemove }: Props) => {
         />
         <button
           onClick={handleAdd}
-          className="w-[42px] h-[42px] rounded-[12px] bg-gradient-to-br from-primary to-accent border-none cursor-pointer text-primary-foreground text-[1.2rem] flex items-center justify-center shrink-0 transition-transform active:scale-[0.92]"
+          className="w-11 h-11 rounded-[12px] bg-gradient-to-br from-primary to-accent border-none cursor-pointer text-primary-foreground text-[1.2rem] flex items-center justify-center shrink-0 transition-transform active:scale-[0.92]"
         >
           +
         </button>
@@ -50,21 +50,24 @@ const RemindersPanel = ({ reminders, onAdd, onToggle, onRemove }: Props) => {
         >
           <button
             onClick={() => onToggle(r.id)}
-            className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 text-[0.65rem] transition-all cursor-pointer ${
+            className="w-11 h-11 -my-2 flex items-center justify-center shrink-0"
+            aria-label={r.done ? 'Segna da fare' : 'Segna come fatto'}
+          >
+            <span className={`w-5 h-5 rounded-[6px] border flex items-center justify-center text-[0.65rem] transition-all cursor-pointer ${
               r.done
                 ? 'bg-accent border-accent text-accent-foreground'
                 : 'bg-secondary border-border'
-            }`}
-          >
-            {r.done && '✓'}
+            }`}>
+              {r.done && '✓'}
+            </span>
           </button>
-          <span className={`flex-1 text-[0.78rem] leading-snug ${r.done ? 'line-through text-muted-foreground' : ''}`}>
+          <span className={`flex-1 min-w-0 break-words text-[0.78rem] leading-snug ${r.done ? 'line-through text-muted-foreground' : ''}`}>
             {r.text}
           </span>
-          <span className="text-[0.58rem] text-muted-foreground">{r.createdAt}</span>
+          <span className="text-[0.58rem] text-muted-foreground shrink-0">{r.createdAt}</span>
           <button
             onClick={() => onRemove(r.id)}
-            className="w-6 h-6 bg-transparent border-none text-muted-foreground cursor-pointer text-[0.85rem] flex items-center justify-center rounded-[6px] transition-all hover:text-destructive hover:bg-destructive/10"
+            className="w-11 h-11 -my-2 bg-transparent border-none text-muted-foreground cursor-pointer text-[0.85rem] flex items-center justify-center rounded-[6px] transition-all hover:text-destructive hover:bg-destructive/10 shrink-0"
           >
             ×
           </button>

@@ -60,7 +60,7 @@ const TimerDisplay = ({ timer }: { timer: Timer }) => {
   const digits = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 
   return (
-    <div className={`font-mono text-[2.8rem] font-bold tracking-[0.06em] tabular-nums leading-none ${timer.done ? 'animate-[blink_0.6s_ease-in-out_infinite]' : ''}`}>
+    <div className={`font-mono text-[2.1rem] sm:text-[2.8rem] font-bold tracking-[0.06em] tabular-nums leading-none whitespace-nowrap ${timer.done ? 'animate-[blink_0.6s_ease-in-out_infinite]' : ''}`}>
       {digits.split('').map((ch, i) => (
         ch === ':' ? <span key={i} className={`${color} opacity-60`}>:</span> : <FlipDigit key={i} value={ch} color={color} />
       ))}
@@ -179,14 +179,14 @@ const TimerPanel = ({ timers, onAdd, onStart, onPause, onReset, onRemove }: Prop
                 {/* Controls */}
                 <div className="flex gap-3 justify-center">
                   {t.done ? (
-                    <button onClick={() => onRemove(t.id)} className="flex-1 py-3 rounded-[12px] bg-secondary border border-border text-foreground font-syne font-bold text-[0.72rem] uppercase tracking-wider hover:border-destructive hover:text-destructive transition-all active:scale-[0.97]">
+                    <button onClick={() => onRemove(t.id)} className="flex-1 min-h-[44px] py-3 rounded-[12px] bg-secondary border border-border text-foreground font-syne font-bold text-[0.72rem] uppercase tracking-wider hover:border-destructive hover:text-destructive transition-all active:scale-[0.97]">
                       🗑️ Rimuovi
                     </button>
                   ) : (
                     <>
                       <button
                         onClick={() => t.running ? onPause(t.id) : onStart(t.id)}
-                        className={`flex-1 py-3 rounded-[12px] font-syne font-bold text-[0.72rem] uppercase tracking-wider transition-all active:scale-[0.97] ${
+                        className={`flex-1 min-h-[44px] py-3 rounded-[12px] font-syne font-bold text-[0.72rem] uppercase tracking-wider transition-all active:scale-[0.97] ${
                           t.running
                             ? 'bg-amber-500/15 border border-amber-500/30 text-amber-400'
                             : 'bg-gradient-to-br from-primary to-accent text-primary-foreground'
@@ -194,10 +194,10 @@ const TimerPanel = ({ timers, onAdd, onStart, onPause, onReset, onRemove }: Prop
                       >
                         {t.running ? '⏸ Pausa' : '▶ Riprendi'}
                       </button>
-                      <button onClick={() => onReset(t.id)} className="py-3 px-5 rounded-[12px] bg-secondary border border-border text-foreground font-syne font-bold text-[0.72rem] uppercase tracking-wider hover:border-accent hover:text-accent transition-all active:scale-[0.97]">
+                      <button onClick={() => onReset(t.id)} className="min-h-[44px] py-3 px-5 rounded-[12px] bg-secondary border border-border text-foreground font-syne font-bold text-[0.72rem] uppercase tracking-wider hover:border-accent hover:text-accent transition-all active:scale-[0.97]">
                         ↺ Reset
                       </button>
-                      <button onClick={() => onRemove(t.id)} className="py-3 px-4 rounded-[12px] bg-secondary border border-border text-foreground font-syne text-[0.8rem] hover:border-destructive hover:text-destructive transition-all active:scale-[0.97]">
+                      <button onClick={() => onRemove(t.id)} className="min-h-[44px] min-w-[44px] py-3 px-4 rounded-[12px] bg-secondary border border-border text-foreground font-syne text-[0.8rem] hover:border-destructive hover:text-destructive transition-all active:scale-[0.97]">
                         ×
                       </button>
                     </>

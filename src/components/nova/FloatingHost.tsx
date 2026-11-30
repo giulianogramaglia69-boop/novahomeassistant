@@ -228,11 +228,14 @@ const FloatingHost = ({ renderPanel }: Props) => {
       {/* Floating windows */}
       {items.map(item => {
         const isHalf = item.mode === 'half';
+        // Su telefono stretto la metà schermo (~180px) è inutilizzabile:
+        // la finestra diventa a tutta larghezza.
+        const narrow = typeof window !== 'undefined' && window.innerWidth < 640;
         const style: React.CSSProperties = isHalf
           ? {
               position: 'fixed', top: 0,
               [item.side === 'left' ? 'left' : 'right']: 0,
-              width: '50vw', height: '100dvh', zIndex: 150,
+              width: narrow ? '100vw' : '50vw', height: '100dvh', zIndex: 150,
             }
           : { position: 'fixed', left: item.x, top: item.y, width: item.w, height: item.h, zIndex: 150 };
         const modeIcon = item.mode === 'pip' ? '◱' : item.mode === 'half' ? '▦' : '⬛';
@@ -253,14 +256,14 @@ const FloatingHost = ({ renderPanel }: Props) => {
                 <button
                   onClick={() => cycleMode(item.id)}
                   title={`Modalità: ${item.mode} (click per cambiare)`}
-                  className="px-2 py-1 text-[0.6rem] font-mono rounded bg-muted hover:bg-primary/20 transition"
+                  className="min-h-[36px] min-w-[36px] px-2 py-1 text-[0.6rem] font-mono rounded bg-muted hover:bg-primary/20 transition"
                 >
                   {modeIcon}
                 </button>
                 <button
                   onClick={() => close(item.id)}
                   title="Chiudi"
-                  className="px-2 py-1 text-[0.65rem] font-mono rounded bg-destructive/20 text-destructive hover:bg-destructive/40 transition"
+                  className="min-h-[36px] min-w-[36px] px-2 py-1 text-[0.65rem] font-mono rounded bg-destructive/20 text-destructive hover:bg-destructive/40 transition"
                 >
                   ✕
                 </button>

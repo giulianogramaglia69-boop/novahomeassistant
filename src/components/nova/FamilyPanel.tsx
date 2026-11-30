@@ -23,7 +23,7 @@ interface Props {
 }
 
 const input = 'flex-1 min-w-0 rounded-lg bg-secondary border border-border px-3 py-2 text-sm font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50';
-const btn = 'rounded-lg px-3 py-2 text-xs font-mono font-bold tracking-wider bg-primary/15 border border-primary/40 text-primary active:scale-95';
+const btn = 'rounded-lg min-h-[44px] px-3 py-2 text-xs font-mono font-bold tracking-wider bg-primary/15 border border-primary/40 text-primary active:scale-95';
 const card = 'hud-card rounded-xl border border-border bg-card/70 p-3';
 
 /** Pulsante microfono per dettare il testo di un input (non salva da solo). */
@@ -33,7 +33,7 @@ const MicButton = ({ speech, onText }: { speech: UseSpeechInputResult; onText: (
     disabled={!speech.supported}
     title={speech.supported ? 'Detta con la voce' : 'Riconoscimento vocale non supportato da questo browser'}
     onClick={() => (speech.listening ? speech.stop() : speech.start(onText))}
-    className={`shrink-0 rounded-lg px-3 py-2 text-xs font-mono font-bold tracking-wider border active:scale-95 disabled:opacity-40 ${
+    className={`shrink-0 min-h-[44px] rounded-lg px-3 py-2 text-xs font-mono font-bold tracking-wider border active:scale-95 disabled:opacity-40 ${
       speech.listening
         ? 'bg-destructive/20 border-destructive/60 text-destructive'
         : 'bg-primary/15 border-primary/40 text-primary'
@@ -50,19 +50,19 @@ const Board = ({ profileName }: { profileName: string }) => {
   const speech = useSpeechInput();
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
+      <div className="flex gap-2 flex-wrap">
         <input className={input} value={text} onChange={e => setText(e.target.value)} placeholder="Scrivi un post-it…"
           onKeyDown={e => { if (e.key === 'Enter' && text.trim()) { add({ text, color }); setText(''); } }} />
         <MicButton speech={speech} onText={setText} />
         <div className="flex gap-1 items-center">
           {COLORS.map(c => (
-            <button key={c} onClick={() => setColor(c)} className={`w-6 h-6 rounded-full border-2 ${color === c ? 'border-foreground' : 'border-transparent'}`} style={{ background: `hsl(var(--${c}))` }} />
+            <button key={c} onClick={() => setColor(c)} className={`w-8 h-8 rounded-full border-2 ${color === c ? 'border-foreground' : 'border-transparent'}`} style={{ background: `hsl(var(--${c}))` }} />
           ))}
         </div>
         <button className={btn} onClick={() => { if (text.trim()) { add({ text, color }); setText(''); } }}>+</button>
       </div>
       {speech.error && <p className="text-[0.65rem] text-destructive font-mono">{speech.error}</p>}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-4 gap-3">
         {items.map((it, i) => (
           <div key={it.id} className="relative rounded-lg p-3 min-h-[110px] shadow-lg border"
             style={{ background: `hsl(var(--${it.data.color}) / 0.15)`, borderColor: `hsl(var(--${it.data.color}) / 0.5)`, transform: `rotate(${(i % 3) - 1}deg)` }}>
@@ -92,7 +92,7 @@ const Announce = ({ profileName }: { profileName: string }) => {
       </div>
       <div className="flex gap-2 flex-wrap">
         {['La cena è pronta!', 'Scendete, si esce!', 'Qualcuno al citofono', 'Buonanotte a tutti'].map(q => (
-          <button key={q} onClick={() => send(q)} className="px-3 py-1.5 rounded-full border border-accent/40 bg-accent/10 text-accent text-xs font-mono">{q}</button>
+          <button key={q} onClick={() => send(q)} className="min-h-[44px] px-3 py-2 rounded-full border border-accent/40 bg-accent/10 text-accent text-xs font-mono">{q}</button>
         ))}
       </div>
       <div className="space-y-2">
@@ -183,9 +183,9 @@ const Pantry = ({ profileName, onAddShopping }: { profileName: string; onAddShop
                 {exp && <div className={`text-[0.6rem] font-mono ${status}`}>Scade {new Date(exp).toLocaleDateString('it-IT')}</div>}
               </div>
               <div className="flex items-center gap-2">
-                <button className="w-7 h-7 rounded-full bg-secondary text-foreground" onClick={() => setQ(it.id, it.data, it.data.qty - 1)}>−</button>
+                <button className="w-11 h-11 rounded-full bg-secondary text-foreground flex items-center justify-center" onClick={() => setQ(it.id, it.data, it.data.qty - 1)}>−</button>
                 <span className="font-mono w-6 text-center text-foreground">{it.data.qty}</span>
-                <button className="w-7 h-7 rounded-full bg-secondary text-foreground" onClick={() => setQ(it.id, it.data, it.data.qty + 1)}>+</button>
+                <button className="w-11 h-11 rounded-full bg-secondary text-foreground flex items-center justify-center" onClick={() => setQ(it.id, it.data, it.data.qty + 1)}>+</button>
               </div>
             </div>
           );
@@ -274,7 +274,7 @@ const FamilyPanel = ({ profileName, onAddShopping, presence, deviceCount }: Prop
       <div className="flex gap-2 overflow-x-auto scrollbar-none">
         {SUBS.map(s => (
           <button key={s.id} onClick={() => setSub(s.id)}
-            className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-mono border ${sub === s.id ? 'bg-primary/15 border-primary/50 text-primary' : 'bg-secondary border-border text-muted-foreground'}`}>
+            className={`shrink-0 min-h-[44px] px-3 py-2 rounded-full text-xs font-mono border ${sub === s.id ? 'bg-primary/15 border-primary/50 text-primary' : 'bg-secondary border-border text-muted-foreground'}`}>
             {s.label}
           </button>
         ))}

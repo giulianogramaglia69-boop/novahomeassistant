@@ -5,6 +5,8 @@
 // Ogni divisione ha un Chief of Division che parla direttamente con Thalia.
 // Einstein è il creatore di bot: vive nella divisione "core".
 
+import type { BotIcon } from './icons';
+
 export type ToolName =
   | 'bridge_action'
   | 'plan'
@@ -54,6 +56,7 @@ export interface BotCard {
   tools: string[]; // sottoinsieme di KNOWN_TOOLS
   keywords: string[]; // per la classificazione del router
   systemPrompt: string; // scheda ruolo completa, italiano
+  icon?: BotIcon; // icona lucide + colore (vedi icons.ts); senza icona vale il fallback generico
 }
 
 export interface Division {
@@ -113,6 +116,7 @@ export const EINSTEIN_CARD: BotCard = {
   ],
   tools: [],
   keywords: ['crea bot', 'nuovo bot', 'einstein'],
+  icon: { name: 'brain', color: '#8B5CF6' },
   systemPrompt: EINSTEIN_SYSTEM_PROMPT,
 };
 

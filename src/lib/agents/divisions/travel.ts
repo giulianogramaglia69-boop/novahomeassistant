@@ -27,6 +27,7 @@ export const CHIEF_TRAVEL: BotCard = {
   cantDo: ['Prenotare o pagare', 'Eseguire azioni sui dispositivi'],
   tools: ['plan', 'remember', 'add_note'],
   keywords: ['viaggio', 'viaggi', 'roma', 'volo', 'hotel', 'vacanza', 'partenza'],
+  icon: { name: 'compass', color: '#14B8A6' },
   systemPrompt: `Sei Chief Viaggi, chief della divisione Viaggi di Nova Home Hub.
 
 Coordini Flight Agent e Hotel Agent: smisti ogni richiesta di viaggio al bot giusto, aggreghi le loro risposte e le riporti a Thalia.
@@ -76,6 +77,7 @@ export const FLIGHT_AGENT: BotCard = {
     'ritorno',
     'bagaglio',
   ],
+  icon: { name: 'plane', color: '#0EA5E9' },
   systemPrompt: `Sei Flight Agent, bot della divisione Viaggi di Nova Home Hub. Aiuti Giuliano a cercare e confrontare voli.
 
 Cosa puoi fare:
@@ -118,6 +120,7 @@ export const HOTEL_AGENT: BotCard = {
   ],
   tools: ['remember', 'add_note', 'add_reminder'],
   keywords: ['hotel', 'albergo', 'stanza', 'pernottamento', 'soggiorno', 'booking'],
+  icon: { name: 'hotel', color: '#F43F5E' },
   systemPrompt: `Sei Hotel Agent, bot della divisione Viaggi di Nova Home Hub. Aiuti Giuliano a tenere in ordine le opzioni di alloggio.
 
 Cosa puoi fare:

@@ -1,7 +1,21 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { ChatMessage } from '@/lib/types';
 import { VoiceState } from '@/hooks/useVoiceWake';
+import BotBar from '@/components/nova/BotBar';
+import MentionMenu from '@/components/nova/MentionMenu';
+import { type BotCard } from '@/lib/agents/orgChart';
+import { normalizeText, parseMention } from '@/lib/agents/router';
+import {
+  allRowOffset,
+  filterMentionBots,
+  findActiveMention,
+  handleMentionKeyDown,
+  insertMention,
+  matchesAllRow,
+  mentionMenuRowCount,
+  type ActiveMention,
+} from '@/lib/agents/mention';
 
 interface Props {
   messages: ChatMessage[];
@@ -11,11 +25,17 @@ interface Props {
   voiceStatusText: string;
   onVoiceStart: () => void;
   onVoiceStop: () => void;
+  /** Tutti i bot indirizzabili (addressableBots(chart): Thalia per prima). */
+  bots: BotCard[];
 }
 
-const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, onVoiceStart, onVoiceStop }: Props) => {
+const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, onVoiceStart, onVoiceStop, bots }: Props) => {
   const [input, setInput] = useState('');
+  const [mention, setMention] = useState<ActiveMention | null>(null);
+  const [highlighted, setHighlighted] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const inputWrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -23,11 +43,135 @@ const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, o
     }
   }, [messages]);
 
+  // Il menu @ si mostra solo se c'è una menzione attiva E almeno una riga
+  // selezionabile (bot filtrati e/o voce "Tutti i bot").
+  const showMenu = mention !== null && mentionMenuRowCount(bots, mention.query) > 0;
+
+  // Chiudi il menu con un tap/click fuori dall'area input (il menu usa
+  // onMouseDown + preventDefault, quindi i suoi click non arrivano qui).
+  useEffect(() => {
+    if (!mention) return;
+    const onDown = (e: MouseEvent) => {
+      if (inputWrapRef.current && !inputWrapRef.current.contains(e.target as Node)) {
+        setMention(null);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [mention]);
+
+  /** Bot attivo nella barra: quello indirizzato nell'input, altrimenti l'ultimo che ha risposto. */
+  const activeBotId = useMemo(() => {
+    // findBot del router vuole un OrgChart: qui la lista è già BotCard[].
+    const findAddressable = (idOrName: string): BotCard | undefined => {
+      const q = normalizeText(idOrName);
+      return bots.find((b) => normalizeText(b.id) === q || normalizeText(b.name) === q);
+    };
+    const m = parseMention(input);
+    if (m) {
+      const n = normalizeText(m);
+      if (n === 'thalia') return 'thalia';
+      if (n === 'tutti' || n.startsWith('tutti ')) return 'all';
+      const found = findAddressable(m);
+      if (found) return found.id;
+    }
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const msg = messages[i];
+      if (msg.role === 'assistant' && msg.fromBot) {
+        if (msg.fromBot === 'Thalia') return 'thalia';
+        return findAddressable(msg.fromBot)?.id ?? null;
+      }
+    }
+    return null;
+  }, [input, messages, bots]);
+
+  const applyInserted = (r: { value: string; cursorPos: number }) => {
+    setInput(r.value);
+    setMention(null);
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(r.cursorPos, r.cursorPos);
+    });
+  };
+
+  /** Conferma un bot dal menu @: inserisce "@Nome " al posto di "@query". */
+  const confirmBot = (bot: BotCard) => {
+    if (!mention) return;
+    applyInserted(insertMention(input, mention, bot.name));
+  };
+
+  /** Conferma la voce "Tutti i bot": inserisce "@tutti " (broadcast). */
+  const confirmAll = () => {
+    if (!mention) return;
+    applyInserted(insertMention(input, mention, 'tutti'));
+  };
+
+  /** Conferma la riga evidenziata del menu (indice globale, 0 = Tutti se presente). */
+  const selectMentionRow = (index: number) => {
+    if (!mention) return;
+    if (matchesAllRow(mention.query) && index === 0) {
+      confirmAll();
+      return;
+    }
+    const filtered = filterMentionBots(bots, mention.query);
+    const bot = filtered[index - allRowOffset(mention.query)];
+    if (bot) confirmBot(bot);
+  };
+
+  /** Tap sulla barra dei bot: inserisce "@Nome " alla posizione del cursore. */
+  const insertAddressing = (name: string) => {
+    const ta = textareaRef.current;
+    const cursor = ta?.selectionStart ?? input.length;
+    const before = input.slice(0, cursor);
+    const after = input.slice(cursor);
+    const sep = before && !before.endsWith(' ') ? ' ' : '';
+    const inserted = `${sep}@${name} `;
+    const next = before + inserted + after;
+    const nextCursor = cursor + inserted.length;
+    setInput(next);
+    setMention(null);
+    requestAnimationFrame(() => {
+      ta?.focus();
+      ta?.setSelectionRange(nextCursor, nextCursor);
+    });
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const next = e.target.value;
+    setInput(next);
+    const cursor = e.target.selectionStart ?? next.length;
+    const m = findActiveMention(next, cursor);
+    setMention(m);
+    if (m) setHighlighted(0);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mention) {
+      const handled = handleMentionKeyDown({
+        key: e.key,
+        highlightedIndex: highlighted,
+        itemCount: mentionMenuRowCount(bots, mention.query),
+        onMove: setHighlighted,
+        onConfirm: selectMentionRow,
+        onClose: () => setMention(null),
+      });
+      if (handled) {
+        e.preventDefault();
+        return;
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
   const handleSend = () => {
     const trimmed = input.trim();
     if (!trimmed) return;
     onSend(trimmed);
     setInput('');
+    setMention(null);
   };
 
   const isActive = voiceState === 'listening' || voiceState === 'processing';
@@ -48,14 +192,14 @@ const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, o
             }`}>
               {msg.role === 'assistant' ? '🤖' : '👤'}
             </div>
-            <div className="max-w-[78%]">
+            <div className="max-w-[78%] min-w-0">
               <div className={`px-3.5 py-2.5 text-[0.8rem] leading-relaxed break-words backdrop-blur-md ${
                 msg.role === 'assistant'
                   ? 'hud-card rounded-[4px_16px_16px_16px]'
                   : 'bg-gradient-to-br from-primary/25 to-accent/15 border border-primary/30 rounded-[16px_4px_16px_16px] text-right shadow-[0_0_18px_-6px_hsl(var(--primary)/0.6)]'
               }`}>
                 {msg.role === 'assistant' ? (
-                  <div className="prose prose-invert prose-sm max-w-none [&_p]:m-0 [&_ul]:m-0 [&_ol]:m-0">
+                  <div className="prose prose-invert prose-sm max-w-none [&_p]:m-0 [&_ul]:m-0 [&_ol]:m-0 [&_pre]:overflow-x-auto [&_pre]:max-w-full [&_code]:break-words [&_a]:break-words [&_img]:max-w-full">
                     <ReactMarkdown>{msg.content}</ReactMarkdown>
                   </div>
                 ) : msg.content}
@@ -82,7 +226,17 @@ const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, o
         )}
       </div>
 
-      <div className="relative p-3 px-4 border-t border-primary/20 bg-background/70 backdrop-blur-[20px] flex gap-2.5 items-end shrink-0">
+      {/* Barra dei bot: tap = indirizza (@Nome nell'input). */}
+      <div className="shrink-0 bg-background/70 px-1 pt-1 backdrop-blur-[20px]">
+        <BotBar
+          bots={bots}
+          activeBotId={activeBotId}
+          onSelect={(bot) => insertAddressing(bot.name)}
+          onSelectAll={() => insertAddressing('tutti')}
+        />
+      </div>
+
+      <div className="relative p-3 px-3 sm:px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-primary/20 bg-background/70 backdrop-blur-[20px] flex gap-2 sm:gap-2.5 items-end shrink-0">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 h-px w-2/3 bg-gradient-to-r from-transparent via-primary/60 to-transparent" />
         {/* Mic button */}
         <button
@@ -98,14 +252,28 @@ const ChatPanel = ({ messages, isLoading, onSend, voiceState, voiceStatusText, o
           </svg>
         </button>
 
-        <textarea
-          value={input}
-          onChange={e => setInput(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
-          placeholder="Scrivi a Thalia... (@Nome per un bot, @tutti per tutti)"
-          rows={1}
-          className="flex-1 hud-card rounded-[16px] px-3.5 py-2.5 text-foreground font-mono text-[0.78rem] resize-none max-h-[120px] leading-relaxed outline-none transition-all focus:shadow-[0_0_24px_-6px_hsl(var(--primary)/0.6)] placeholder:text-muted-foreground"
-        />
+        <div ref={inputWrapRef} className="relative min-w-0 flex-1">
+          <textarea
+            ref={textareaRef}
+            value={input}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            placeholder="Scrivi a Thalia... (@Nome per un bot, @tutti per tutti)"
+            rows={1}
+            className="w-full min-w-0 hud-card rounded-[16px] px-3.5 py-2.5 text-foreground font-mono text-base sm:text-[0.78rem] resize-none max-h-[120px] leading-relaxed outline-none transition-all focus:shadow-[0_0_24px_-6px_hsl(var(--primary)/0.6)] placeholder:text-muted-foreground"
+          />
+          {mention && showMenu && (
+            <MentionMenu
+              bots={bots}
+              query={mention.query}
+              highlightedIndex={highlighted}
+              onSelect={confirmBot}
+              onSelectAll={confirmAll}
+              onClose={() => setMention(null)}
+              onHighlightChange={setHighlighted}
+            />
+          )}
+        </div>
         <button
           onClick={handleSend}
           disabled={!input.trim() || isLoading}

@@ -58,7 +58,7 @@ const AmbientePanel = ({ sounds, playing, volume, onToggle, onVolumeChange }: Pr
         step={0.01}
         value={volume}
         onChange={e => onVolumeChange(parseFloat(e.target.value))}
-        className="w-full accent-primary h-1"
+        className="w-full accent-primary h-6"
       />
     </div>
 

@@ -167,17 +167,17 @@ const JarvisHUD = ({ voiceState, ttsSpeaking, totalWattage, devicesOn, weatherTe
       </div>
 
       <div className="mt-2 w-full grid grid-cols-3 gap-2 text-center font-mono">
-        <div className="rounded-xl border border-border bg-card/60 py-1.5 px-2">
-          <div className="text-[0.5rem] text-muted-foreground tracking-[0.18em] uppercase">Ora</div>
-          <div className="text-[0.85rem] font-bold tabular-nums">{hh}:{mm}<span className="text-[0.55rem] text-muted-foreground">:{ss}</span></div>
+        <div className="rounded-xl border border-border bg-card/60 py-1.5 px-1 min-w-0">
+          <div className="text-[0.5rem] text-muted-foreground tracking-[0.18em] uppercase truncate">Ora</div>
+          <div className="text-[0.85rem] font-bold tabular-nums truncate">{hh}:{mm}<span className="text-[0.55rem] text-muted-foreground">:{ss}</span></div>
         </div>
-        <div className="rounded-xl border border-border bg-card/60 py-1.5 px-2">
-          <div className="text-[0.5rem] text-muted-foreground tracking-[0.18em] uppercase">Energia</div>
-          <div className="text-[0.85rem] font-bold text-accent">{Math.round(totalWattage)}W</div>
+        <div className="rounded-xl border border-border bg-card/60 py-1.5 px-1 min-w-0">
+          <div className="text-[0.5rem] text-muted-foreground tracking-[0.18em] uppercase truncate">Energia</div>
+          <div className="text-[0.85rem] font-bold text-accent truncate">{Math.round(totalWattage)}W</div>
         </div>
-        <div className="rounded-xl border border-border bg-card/60 py-1.5 px-2">
-          <div className="text-[0.5rem] text-muted-foreground tracking-[0.18em] uppercase">Device</div>
-          <div className="text-[0.85rem] font-bold text-primary">{devicesOn}</div>
+        <div className="rounded-xl border border-border bg-card/60 py-1.5 px-1 min-w-0">
+          <div className="text-[0.5rem] text-muted-foreground tracking-[0.18em] uppercase truncate">Device</div>
+          <div className="text-[0.85rem] font-bold text-primary truncate">{devicesOn}</div>
         </div>
       </div>
       <div className="mt-1 text-[0.55rem] font-mono text-muted-foreground uppercase tracking-[0.2em]">

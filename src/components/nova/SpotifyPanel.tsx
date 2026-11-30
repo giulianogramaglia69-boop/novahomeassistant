@@ -36,13 +36,13 @@ const SpotifyPanel = () => {
           placeholder="Incolla link Spotify (playlist, album, brano)"
           className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-input/60 border border-border text-sm font-mono outline-none focus:border-primary" />
         <button onClick={() => { const p = parse(input); if (p) { select(p); setInput(''); } }}
-          className="px-4 py-2 text-sm rounded-lg bg-primary text-primary-foreground font-semibold">Carica</button>
+          className="min-h-[44px] px-4 py-2 text-sm rounded-lg bg-primary text-primary-foreground font-semibold shrink-0">Carica</button>
       </div>
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap gap-2">
           {PRESETS.map(p => (
             <button key={p.uri} onClick={() => select(p.uri)}
-              className={`px-3 py-1.5 rounded-full text-xs font-mono border transition ${uri === p.uri ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}>
+              className={`min-h-[44px] px-3 py-2 rounded-full text-xs font-mono border transition flex items-center ${uri === p.uri ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}>
               {p.label}
             </button>
           ))}
@@ -54,7 +54,7 @@ const SpotifyPanel = () => {
         <div className="flex flex-wrap gap-2">
           {KID_YUGI_PRESETS.map(p => (
             <button key={p.uri} onClick={() => select(p.uri)}
-              className={`px-3 py-1.5 rounded-full text-xs font-mono border transition ${uri === p.uri ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}>
+              className={`min-h-[44px] px-3 py-2 rounded-full text-xs font-mono border transition flex items-center ${uri === p.uri ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}>
               {p.label}
             </button>
           ))}

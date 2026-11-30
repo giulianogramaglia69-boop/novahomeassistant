@@ -69,16 +69,16 @@ const CalendarPanel = ({ events, onAdd, onUpdate, onRemove, getEventsForDate }: 
   return (
     <div className="flex-1 overflow-y-auto scrollbar-thin flex flex-col">
       {/* View toggle + nav */}
-      <div className="px-4 pt-4 pb-2 flex items-center justify-between">
+      <div className="px-4 pt-4 pb-2 flex items-center justify-between gap-2 flex-wrap">
         <div className="flex gap-1">
-          <button onClick={() => setView('week')} className={`px-3 py-1.5 rounded-lg text-[0.7rem] font-syne font-semibold transition-all ${view === 'week' ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground'}`}>Settimana</button>
-          <button onClick={() => setView('agenda')} className={`px-3 py-1.5 rounded-lg text-[0.7rem] font-syne font-semibold transition-all ${view === 'agenda' ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground'}`}>Agenda</button>
+          <button onClick={() => setView('week')} className={`min-h-[44px] px-3 py-2 rounded-lg text-[0.7rem] font-syne font-semibold transition-all ${view === 'week' ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground'}`}>Settimana</button>
+          <button onClick={() => setView('agenda')} className={`min-h-[44px] px-3 py-2 rounded-lg text-[0.7rem] font-syne font-semibold transition-all ${view === 'agenda' ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground'}`}>Agenda</button>
         </div>
         {view === 'week' && (
-          <div className="flex items-center gap-2">
-            <button onClick={prevWeek} className="w-7 h-7 rounded-lg bg-secondary text-foreground flex items-center justify-center text-sm">←</button>
-            <span className="text-[0.65rem] font-mono text-muted-foreground">{formatDateLabel(toDateStr(weekDays[0]))}</span>
-            <button onClick={nextWeek} className="w-7 h-7 rounded-lg bg-secondary text-foreground flex items-center justify-center text-sm">→</button>
+          <div className="flex items-center gap-2 min-w-0">
+            <button onClick={prevWeek} className="w-11 h-11 rounded-lg bg-secondary text-foreground flex items-center justify-center text-sm shrink-0">←</button>
+            <span className="text-[0.65rem] font-mono text-muted-foreground truncate">{formatDateLabel(toDateStr(weekDays[0]))}</span>
+            <button onClick={nextWeek} className="w-11 h-11 rounded-lg bg-secondary text-foreground flex items-center justify-center text-sm shrink-0">→</button>
           </div>
         )}
       </div>
@@ -99,7 +99,7 @@ const CalendarPanel = ({ events, onAdd, onUpdate, onRemove, getEventsForDate }: 
                   <span className={`text-[0.7rem] font-syne font-bold ${isToday ? 'text-primary' : 'text-foreground'}`}>
                     {DAYS_IT[(day.getDay() + 6) % 7]} {day.getDate()}
                   </span>
-                  <button onClick={(e) => { e.stopPropagation(); setCreating(dateStr); }} className="text-[0.6rem] text-primary font-syne font-semibold">+ NUOVO</button>
+                  <button onClick={(e) => { e.stopPropagation(); setCreating(dateStr); }} className="min-h-[44px] px-2 -my-2 flex items-center text-[0.6rem] text-primary font-syne font-semibold shrink-0">+ NUOVO</button>
                 </div>
                 {dayEvents.length === 0 ? (
                   <p className="text-[0.6rem] text-muted-foreground">Nessun evento</p>
@@ -179,7 +179,7 @@ const EventForm = ({ event, defaultDate, onSave, onDelete, onClose }: EventFormP
 
   return (
     <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-end justify-center" onClick={onClose}>
-      <div className="w-full max-w-md bg-card border-t border-border rounded-t-2xl p-5 flex flex-col gap-3 animate-in slide-in-from-bottom" onClick={e => e.stopPropagation()}>
+      <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-card border-t border-border rounded-t-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] flex flex-col gap-3 animate-in slide-in-from-bottom" onClick={e => e.stopPropagation()}>
         <h3 className="font-syne font-bold text-sm">{event ? 'Modifica Evento' : 'Nuovo Evento'}</h3>
         <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Titolo *" className="bg-secondary border border-border rounded-xl px-3 py-2.5 text-[0.75rem] font-mono outline-none focus:border-primary/40 text-foreground placeholder:text-muted-foreground" />
         <input type="date" value={date} onChange={e => setDate(e.target.value)} className="bg-secondary border border-border rounded-xl px-3 py-2.5 text-[0.75rem] font-mono outline-none focus:border-primary/40 text-foreground [color-scheme:dark]" />
@@ -189,11 +189,11 @@ const EventForm = ({ event, defaultDate, onSave, onDelete, onClose }: EventFormP
         </div>
         <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Descrizione (opzionale)" rows={2} className="bg-secondary border border-border rounded-xl px-3 py-2.5 text-[0.75rem] font-mono outline-none focus:border-primary/40 text-foreground placeholder:text-muted-foreground resize-none" />
         <div className="flex gap-2 mt-1">
-          <button onClick={handleSave} disabled={!title.trim()} className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground font-syne font-bold text-[0.75rem] disabled:opacity-40 transition-all active:scale-[0.98]">Salva</button>
+          <button onClick={handleSave} disabled={!title.trim()} className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-primary text-primary-foreground font-syne font-bold text-[0.75rem] disabled:opacity-40 transition-all active:scale-[0.98]">Salva</button>
           {onDelete && (
-            <button onClick={onDelete} className="px-4 py-2.5 rounded-xl bg-destructive/15 text-destructive font-syne font-bold text-[0.75rem] transition-all active:scale-[0.98]">Elimina</button>
+            <button onClick={onDelete} className="min-h-[44px] px-4 py-2.5 rounded-xl bg-destructive/15 text-destructive font-syne font-bold text-[0.75rem] transition-all active:scale-[0.98]">Elimina</button>
           )}
-          <button onClick={onClose} className="px-4 py-2.5 rounded-xl bg-secondary text-muted-foreground font-syne font-bold text-[0.75rem] transition-all">Annulla</button>
+          <button onClick={onClose} className="min-h-[44px] px-4 py-2.5 rounded-xl bg-secondary text-muted-foreground font-syne font-bold text-[0.75rem] transition-all">Annulla</button>
         </div>
       </div>
     </div>

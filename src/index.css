@@ -119,6 +119,14 @@
     overflow: hidden;
   }
 
+  /* Mobile: input/textarea/select a 16px — sotto i 16px Safari iOS zooma
+     al focus e "sminchia" tutto il layout. Sopra sm tornano le misure di design. */
+  @media (max-width: 639px) {
+    input, textarea, select {
+      font-size: 16px;
+    }
+  }
+
   h1, h2, h3, h4, h5, h6 {
     font-family: 'Syne', sans-serif;
   }
